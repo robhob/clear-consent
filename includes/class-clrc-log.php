@@ -220,6 +220,20 @@ class CLRC_Log {
 		return true;
 	}
 
+	/**
+	 * Permanently delete every record for one consent ID, for example to
+	 * honour an erasure request. Returns the number of rows removed.
+	 */
+	public static function delete_by_consent_id( string $consent_id ): int {
+		global $wpdb;
+		$consent_id = strtolower( trim( $consent_id ) );
+		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $consent_id ) ) {
+			return 0;
+		}
+		$deleted = $wpdb->delete( self::table(), array( 'consent_id' => $consent_id ), array( '%s' ) );
+		return $deleted ? (int) $deleted : 0;
+	}
+
 	public static function prune(): void {
 		global $wpdb;
 		$months = max( 1, (int) CLRC_Settings::get( 'log_retention_months' ) );

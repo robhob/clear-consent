@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
@@ -82,6 +82,8 @@ the new state, (2) the dataLayer event `clrc_consent_update` is pushed,
 Records are what the visitor's browser reported: consent ID, choices, the
 policy version shown and the time. The endpoint is open to anonymous
 visitors, so a record shows a choice was submitted, not who submitted it.
+Administrators can delete every record for one consent ID from the log
+screen, for example to honour an erasure request; this cannot be undone.
 No IP address is written to the log. For flood protection a salted hash of
 the address is held for about two minutes. Limits: 20 records a minute per
 client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
@@ -89,6 +91,14 @@ client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
 firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
+
+= 1.2.0 =
+* Settings screen redesigned: sections, switches, a live banner preview and a
+  help tooltip beside every option.
+* Consent log: pagination above and below the table, clearer search.
+
+= 1.1.1 =
+* Consent log: delete every record for one consent ID, for erasure requests.
 
 = 1.1.0 =
 * Blocking no longer switches off for a category that is unticked.
