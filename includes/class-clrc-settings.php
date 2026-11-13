@@ -1,0 +1,258 @@
+<?php
+/**
+ * Settings storage, defaults and sanitisation.
+ *
+ * @package ClearConsent
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class CLRC_Settings {
+
+	const OPTION = 'clrc_settings';
+
+	/** Optional consent categories, in display order. */
+	const CATEGORIES = array( 'preferences', 'statistics', 'marketing' );
+
+	/** @var array|null */
+	private static $cache = null;
+
+	public static function checkboxes(): array {
+		return array( 'enabled', 'log_enabled', 'consent_mode', 'google_advanced', 'auto_block', 'block_iframes', 'cat_preferences', 'cat_statistics', 'cat_marketing', 'show_float' );
+	}
+
+	public static function text_fields(): array {
+		return array(
+			'text_title',
+			'text_accept',
+			'text_reject',
+			'text_customise',
+			'text_save',
+			'text_modal_title',
+			'text_policy_label',
+			'text_always_on',
+			'text_necessary_title',
+			'text_preferences_title',
+			'text_statistics_title',
+			'text_marketing_title',
+			'text_iframe_button',
+			'text_float_label',
+		);
+	}
+
+	public static function textarea_fields(): array {
+		return array(
+			'text_message',
+			'text_modal_intro',
+			'text_necessary_desc',
+			'text_preferences_desc',
+			'text_statistics_desc',
+			'text_marketing_desc',
+			'text_iframe',
+			'patterns_preferences',
+			'patterns_statistics',
+			'patterns_marketing',
+			'iframe_patterns',
+		);
+	}
+
+	public static function defaults(): array {
+		return array(
+			'enabled'              => 1,
+			'policy_version'       => 1,
+			'policy_url'           => '',
+			'cookie_days'          => 180,
+			'log_enabled'          => 1,
+			'log_retention_months' => 24,
+			'consent_mode'         => 1,
+			'google_advanced'      => 0,
+			'auto_block'           => 1,
+			'block_iframes'        => 1,
+			'cat_preferences'      => 1,
+			'cat_statistics'       => 1,
+			'cat_marketing'        => 1,
+			'show_float'           => 1,
+			'position'             => 'bar',
+			'color_bg'             => '#ffffff',
+			'color_text'           => '#1d2327',
+			'color_primary'        => '#1d2327',
+			'color_primary_text'   => '#ffffff',
+
+			'patterns_preferences' => '',
+			'patterns_statistics'  => implode(
+				"\n",
+				array(
+					'google-analytics.com',
+					'googletagmanager.com/gtag/js',
+					'gtag(',
+					'GoogleAnalyticsObject',
+					'clarity.ms',
+					'hotjar.com',
+					'matomo.js',
+					'piwik.js',
+					'_paq.push',
+					'mc.yandex.ru',
+					'cdn.heapanalytics.com',
+					'cdn.segment.com',
+					'cdn.mxpnl.com',
+					'fullstory.com',
+					'plausible.io/js',
+				)
+			),
+			'patterns_marketing'   => implode(
+				"\n",
+				array(
+					'googletagmanager.com/gtm.js',
+					'googletagmanager.com/ns.html',
+					'connect.facebook.net',
+					'facebook.com/tr',
+					'fbq(',
+					'googleadservices.com',
+					'doubleclick.net',
+					'googlesyndication.com',
+					'snap.licdn.com',
+					'_linkedin_partner_id',
+					'analytics.tiktok.com',
+					'static.ads-twitter.com',
+					'platform.twitter.com',
+					's.pinimg.com/ct',
+					'sc-static.net',
+					'bat.bing.com',
+					'js.hs-scripts.com',
+					'js.hs-analytics.net',
+					'static.klaviyo.com',
+					'chimpstatic.com',
+				)
+			),
+			'iframe_patterns'      => implode(
+				"\n",
+				array(
+					'youtube.com/embed',
+					'youtube-nocookie.com/embed',
+					'player.vimeo.com',
+					'google.com/maps',
+					'maps.google.',
+					'open.spotify.com/embed',
+					'w.soundcloud.com',
+					'facebook.com/plugins',
+					'instagram.com',
+					'tiktok.com/embed',
+				)
+			),
+
+			'text_title'             => __( 'We value your privacy', 'clear-consent' ),
+			'text_message'           => __( 'We use cookies to make this site work and, with your permission, to measure usage and support marketing. You can accept all, reject non-essential cookies, or choose which categories to allow.', 'clear-consent' ),
+			'text_accept'            => __( 'Accept all', 'clear-consent' ),
+			'text_reject'            => __( 'Reject all', 'clear-consent' ),
+			'text_customise'         => __( 'Customise', 'clear-consent' ),
+			'text_save'              => __( 'Save choices', 'clear-consent' ),
+			'text_modal_title'       => __( 'Cookie preferences', 'clear-consent' ),
+			'text_modal_intro'       => __( 'Choose which cookies this site may use. You can change your choices at any time.', 'clear-consent' ),
+			'text_policy_label'      => __( 'Privacy policy', 'clear-consent' ),
+			'text_always_on'         => __( 'Always on', 'clear-consent' ),
+			'text_necessary_title'   => __( 'Strictly necessary', 'clear-consent' ),
+			'text_necessary_desc'    => __( 'Required for the site to function, for example security, the shopping cart and remembering this choice. These cannot be switched off.', 'clear-consent' ),
+			'text_preferences_title' => __( 'Preferences', 'clear-consent' ),
+			'text_preferences_desc'  => __( 'Remember choices you make, such as language or region.', 'clear-consent' ),
+			'text_statistics_title'  => __( 'Statistics', 'clear-consent' ),
+			'text_statistics_desc'   => __( 'Help us understand how visitors use the site so we can improve it.', 'clear-consent' ),
+			'text_marketing_title'   => __( 'Marketing', 'clear-consent' ),
+			'text_marketing_desc'    => __( 'Used for advertising and for embedded third-party content such as video and maps.', 'clear-consent' ),
+			'text_iframe'            => __( 'This content is hosted by a third party and may set cookies.', 'clear-consent' ),
+			'text_iframe_button'     => __( 'Load content', 'clear-consent' ),
+			'text_float_label'       => __( 'Cookie settings', 'clear-consent' ),
+		);
+	}
+
+	public static function all(): array {
+		if ( null === self::$cache ) {
+			$saved       = get_option( self::OPTION, array() );
+			self::$cache = wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+		}
+		return self::$cache;
+	}
+
+	public static function get( string $key ) {
+		$all = self::all();
+		return $all[ $key ] ?? null;
+	}
+
+	public static function flush(): void {
+		self::$cache = null;
+	}
+
+	/** Enabled optional categories. */
+	public static function categories(): array {
+		$out = array();
+		foreach ( self::CATEGORIES as $cat ) {
+			if ( self::get( 'cat_' . $cat ) ) {
+				$out[] = $cat;
+			}
+		}
+		return $out;
+	}
+
+	/** Lines of a pattern textarea as a clean array. */
+	public static function patterns( string $key ): array {
+		$lines = preg_split( '/\r\n|\r|\n/', (string) self::get( $key ) );
+		return array_values( array_filter( array_map( 'trim', $lines ), 'strlen' ) );
+	}
+
+	public static function policy_url(): string {
+		$url = (string) self::get( 'policy_url' );
+		if ( '' === $url && function_exists( 'get_privacy_policy_url' ) ) {
+			$url = (string) get_privacy_policy_url();
+		}
+		return $url;
+	}
+
+	/**
+	 * Sanitise the settings form. The policy version is never taken from
+	 * the form; it only changes through the "ask everyone again" action.
+	 */
+	public static function sanitize( $input ): array {
+		$input    = is_array( $input ) ? $input : array();
+		$defaults = self::defaults();
+		$current  = wp_parse_args( (array) get_option( self::OPTION, array() ), $defaults );
+		$out      = $current;
+
+		$from_form = ! empty( $input['_form'] );
+
+		if ( $from_form ) {
+			foreach ( self::checkboxes() as $key ) {
+				$out[ $key ] = empty( $input[ $key ] ) ? 0 : 1;
+			}
+			foreach ( self::text_fields() as $key ) {
+				$value       = isset( $input[ $key ] ) ? sanitize_text_field( $input[ $key ] ) : '';
+				$out[ $key ] = '' === $value ? $defaults[ $key ] : $value;
+			}
+			foreach ( self::textarea_fields() as $key ) {
+				$value = isset( $input[ $key ] ) ? sanitize_textarea_field( $input[ $key ] ) : '';
+				// Texts fall back to the default when emptied; pattern lists may be empty.
+				if ( '' === $value && 0 === strpos( $key, 'text_' ) ) {
+					$value = $defaults[ $key ];
+				}
+				$out[ $key ] = $value;
+			}
+			foreach ( array( 'color_bg', 'color_text', 'color_primary', 'color_primary_text' ) as $key ) {
+				$color       = isset( $input[ $key ] ) ? sanitize_hex_color( $input[ $key ] ) : '';
+				$out[ $key ] = $color ? $color : $defaults[ $key ];
+			}
+			$out['policy_url']           = isset( $input['policy_url'] ) ? esc_url_raw( trim( $input['policy_url'] ) ) : '';
+			$out['cookie_days']          = min( 395, max( 1, absint( $input['cookie_days'] ?? $defaults['cookie_days'] ) ) );
+			$out['log_retention_months'] = min( 120, max( 1, absint( $input['log_retention_months'] ?? $defaults['log_retention_months'] ) ) );
+			$out['position']             = in_array( $input['position'] ?? '', array( 'bar', 'box-left', 'box-right' ), true ) ? $input['position'] : 'bar';
+		} else {
+			// Programmatic update, or WordPress re-running this callback on an
+			// already sanitised array when the option is first created. Keep
+			// the known keys as given so the callback is idempotent.
+			$out = array_merge( $current, array_intersect_key( $input, $defaults ) );
+		}
+
+		$out['policy_version'] = max( 1, absint( $out['policy_version'] ) );
+		unset( $out['_form'] );
+
+		self::$cache = null;
+		return $out;
+	}
+}
