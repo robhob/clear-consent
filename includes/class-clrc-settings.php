@@ -216,37 +216,57 @@ class CLRC_Settings {
 		$current  = wp_parse_args( (array) get_option( self::OPTION, array() ), $defaults );
 		$out      = $current;
 
+		// Checkboxes are only "unticked by absence" when the whole form was
+		// posted. Every other value is sanitised whenever it is present, so
+		// the callback is safe to run on any input and gives the same result
+		// when WordPress runs it a second time on its own output.
 		$from_form = ! empty( $input['_form'] );
 
-		if ( $from_form ) {
-			foreach ( self::checkboxes() as $key ) {
+		foreach ( self::checkboxes() as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
 				$out[ $key ] = empty( $input[ $key ] ) ? 0 : 1;
+			} elseif ( $from_form ) {
+				$out[ $key ] = 0;
 			}
-			foreach ( self::text_fields() as $key ) {
-				$value       = isset( $input[ $key ] ) ? sanitize_text_field( $input[ $key ] ) : '';
+		}
+		foreach ( self::text_fields() as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$value       = is_scalar( $input[ $key ] ) ? sanitize_text_field( (string) $input[ $key ] ) : '';
 				$out[ $key ] = '' === $value ? $defaults[ $key ] : $value;
 			}
-			foreach ( self::textarea_fields() as $key ) {
-				$value = isset( $input[ $key ] ) ? sanitize_textarea_field( $input[ $key ] ) : '';
+		}
+		foreach ( self::textarea_fields() as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$value = is_scalar( $input[ $key ] ) ? sanitize_textarea_field( (string) $input[ $key ] ) : '';
 				// Texts fall back to the default when emptied; pattern lists may be empty.
 				if ( '' === $value && 0 === strpos( $key, 'text_' ) ) {
 					$value = $defaults[ $key ];
 				}
 				$out[ $key ] = $value;
 			}
-			foreach ( array( 'color_bg', 'color_text', 'color_primary', 'color_primary_text' ) as $key ) {
-				$color       = isset( $input[ $key ] ) ? sanitize_hex_color( $input[ $key ] ) : '';
+		}
+		foreach ( array( 'color_bg', 'color_text', 'color_primary', 'color_primary_text' ) as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$color       = is_string( $input[ $key ] ) ? sanitize_hex_color( $input[ $key ] ) : '';
 				$out[ $key ] = $color ? $color : $defaults[ $key ];
 			}
-			$out['policy_url']           = isset( $input['policy_url'] ) ? esc_url_raw( trim( $input['policy_url'] ) ) : '';
-			$out['cookie_days']          = min( 395, max( 1, absint( $input['cookie_days'] ?? $defaults['cookie_days'] ) ) );
-			$out['log_retention_months'] = min( 120, max( 1, absint( $input['log_retention_months'] ?? $defaults['log_retention_months'] ) ) );
-			$out['position']             = in_array( $input['position'] ?? '', array( 'bar', 'box-left', 'box-right' ), true ) ? $input['position'] : 'bar';
-		} else {
-			// Programmatic update, or WordPress re-running this callback on an
-			// already sanitised array when the option is first created. Keep
-			// the known keys as given so the callback is idempotent.
-			$out = array_merge( $current, array_intersect_key( $input, $defaults ) );
+		}
+		if ( array_key_exists( 'policy_url', $input ) ) {
+			$out['policy_url'] = is_string( $input['policy_url'] ) ? esc_url_raw( trim( $input['policy_url'] ) ) : '';
+		}
+		if ( array_key_exists( 'cookie_days', $input ) ) {
+			$out['cookie_days'] = min( 395, max( 1, absint( $input['cookie_days'] ) ) );
+		}
+		if ( array_key_exists( 'log_retention_months', $input ) ) {
+			$out['log_retention_months'] = min( 120, max( 1, absint( $input['log_retention_months'] ) ) );
+		}
+		if ( array_key_exists( 'position', $input ) ) {
+			$out['position'] = in_array( $input['position'], array( 'bar', 'box-left', 'box-right' ), true ) ? $input['position'] : 'bar';
+		}
+		// The settings form never carries the policy version; it only changes
+		// through the "ask everyone again" action.
+		if ( ! $from_form && array_key_exists( 'policy_version', $input ) ) {
+			$out['policy_version'] = absint( $input['policy_version'] );
 		}
 
 		$out['policy_version'] = max( 1, absint( $out['policy_version'] ) );

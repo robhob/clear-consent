@@ -4,7 +4,11 @@
  *
  * Each record holds a random consent ID (also stored in the visitor's
  * cookie), the choices made, the policy version and a timestamp. No IP
- * address or user agent is stored.
+ * address or user agent is stored in the log.
+ *
+ * Records are what the visitor's browser reported. The endpoint has to be
+ * open to anonymous visitors, so a record shows that a choice was submitted,
+ * not independent proof of who submitted it.
  *
  * @package ClearConsent
  */
@@ -28,6 +32,11 @@ class CLRC_Log {
 
 		if ( get_option( 'clrc_db_version' ) !== self::DB_VERSION ) {
 			self::install();
+		}
+		// Activation does not run on every site of a network, so make sure
+		// the clean-up job exists wherever the plugin is loaded.
+		if ( is_admin() && ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK );
 		}
 	}
 
@@ -101,39 +110,114 @@ class CLRC_Log {
 			return new WP_Error( 'clrc_bad_request', 'Invalid consent record.', array( 'status' => 400 ) );
 		}
 
-		// Site-wide flood guard. Not per IP, so it works behind proxies and stores no address.
-		$limit  = (int) apply_filters( 'clrc_log_rate_limit', 240 );
-		$bucket = 'clrc_rl_' . gmdate( 'YmdHi' );
-		$count  = (int) get_transient( $bucket );
-		if ( $count >= $limit ) {
-			return new WP_Error( 'clrc_rate_limited', 'Too many requests.', array( 'status' => 429 ) );
-		}
-		set_transient( $bucket, $count + 1, 2 * MINUTE_IN_SECONDS );
-
+		// Choices must be real booleans; anything else is a malformed record.
+		$enabled = CLRC_Settings::categories();
 		$choices = array();
 		foreach ( CLRC_Settings::CATEGORIES as $cat ) {
-			$choices[ $cat ] = ! empty( $data['c'][ $cat ] ) && in_array( $cat, CLRC_Settings::categories(), true );
+			$value = $data['c'][ $cat ] ?? false;
+			if ( ! is_bool( $value ) ) {
+				return new WP_Error( 'clrc_bad_request', 'Invalid consent record.', array( 'status' => 400 ) );
+			}
+			// A category the site does not offer can never be allowed.
+			$choices[ $cat ] = $value && in_array( $cat, $enabled, true );
 		}
 
-		$url = isset( $data['url'] ) ? (string) $data['url'] : '';
+		// The policy version the visitor actually saw. A cached page may show
+		// an older one, which is recorded as such; a version that has never
+		// existed is rejected.
+		$current = (int) CLRC_Settings::get( 'policy_version' );
+		$version = $data['v'] ?? null;
+		if ( ! is_int( $version ) || $version < 1 || $version > $current ) {
+			return new WP_Error( 'clrc_bad_request', 'Unknown policy version.', array( 'status' => 400 ) );
+		}
+
+		// The label must agree with the choices. "Accept all" on a stale page
+		// may not cover a newly added category, so a mismatch is stored as a
+		// custom choice instead of a contradictory row.
+		$allowed = array();
+		foreach ( $enabled as $cat ) {
+			$allowed[] = $choices[ $cat ];
+		}
+		$all_on  = ! in_array( false, $allowed, true );
+		$all_off = ! in_array( true, $allowed, true );
+		if ( ( 'accept_all' === $action && ! $all_on ) || ( 'reject_all' === $action && ! $all_off ) ) {
+			$action = 'custom';
+		}
+
+		if ( ! self::within_limits() ) {
+			return new WP_Error( 'clrc_rate_limited', 'Too many requests.', array( 'status' => 429 ) );
+		}
+
+		$table        = self::table();
+		$choices_json = wp_json_encode( $choices );
+
+		// Ignore an exact repeat of this visitor's latest record (double click, retry, replay).
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$last = $wpdb->get_row( $wpdb->prepare( "SELECT action, choices, policy_version, created_at FROM {$table} WHERE consent_id = %s ORDER BY id DESC LIMIT 1", $id ), ARRAY_A );
+		if ( $last
+			&& $last['choices'] === $choices_json
+			&& $last['action'] === $action
+			&& (int) $last['policy_version'] === $version
+			&& ( time() - (int) strtotime( $last['created_at'] . ' UTC' ) ) < 10 * MINUTE_IN_SECONDS ) {
+			return new WP_REST_Response( null, 204 );
+		}
+
+		$url = isset( $data['url'] ) && is_string( $data['url'] ) ? $data['url'] : '';
 		$url = '/' . ltrim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
 		$url = substr( sanitize_text_field( $url ), 0, 255 );
 
-		$wpdb->insert(
-			self::table(),
+		$inserted = $wpdb->insert(
+			$table,
 			array(
 				'consent_id'     => $id,
 				'action'         => $action,
-				'choices'        => wp_json_encode( $choices ),
-				// The server's current version, not the client's claim.
-				'policy_version' => (int) CLRC_Settings::get( 'policy_version' ),
+				'choices'        => $choices_json,
+				'policy_version' => $version,
 				'url'            => $url,
 				'created_at'     => gmdate( 'Y-m-d H:i:s' ),
 			),
 			array( '%s', '%s', '%s', '%d', '%s', '%s' )
 		);
 
+		if ( false === $inserted ) {
+			// Remember the failure so the admin screen can show it.
+			update_option( 'clrc_log_last_error', time(), false );
+			return new WP_Error( 'clrc_log_failed', 'The consent record could not be saved.', array( 'status' => 500 ) );
+		}
+
 		return new WP_REST_Response( null, 204 );
+	}
+
+	/**
+	 * Flood protection: a small allowance per client, plus an overall budget
+	 * for the whole site. The client is identified by a salted hash of its
+	 * address held for about two minutes; it is never written to the log.
+	 * Counters are transients, so the limits are approximate under heavy
+	 * concurrency; put a firewall rule in front for hard guarantees.
+	 */
+	private static function within_limits(): bool {
+		$minute = gmdate( 'YmdHi' );
+
+		$ip = (string) apply_filters( 'clrc_client_ip', isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
+		if ( '' !== $ip ) {
+			$per_client = (int) apply_filters( 'clrc_log_rate_limit_per_client', 20 );
+			$key        = 'clrc_rc_' . substr( hash( 'sha256', $ip . '|' . $minute . '|' . wp_salt() ), 0, 32 );
+			$count      = (int) get_transient( $key );
+			if ( $count >= $per_client ) {
+				return false;
+			}
+			set_transient( $key, $count + 1, 2 * MINUTE_IN_SECONDS );
+		}
+
+		$limit  = (int) apply_filters( 'clrc_log_rate_limit', 240 );
+		$bucket = 'clrc_rl_' . $minute;
+		$count  = (int) get_transient( $bucket );
+		if ( $count >= $limit ) {
+			return false;
+		}
+		set_transient( $bucket, $count + 1, 2 * MINUTE_IN_SECONDS );
+
+		return true;
 	}
 
 	public static function prune(): void {

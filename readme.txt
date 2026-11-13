@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
@@ -23,7 +23,9 @@ serve Google ads to EU/UK visitors (those need a Google-certified CMP).
 
 1. Install and activate. The banner is on straight away with safe defaults.
 2. Settings > Clear Consent: untick categories the site does not use, set
-   colours and wording.
+   colours and wording. Unticking a category only hides it from visitors:
+   anything matching its patterns stays blocked for everyone. To let a
+   script run without consent, remove its pattern instead.
 3. Open the site in a private window. Before choosing, check the browser's
    cookie list and network tab: no analytics or marketing requests should
    appear. Accept, and check that they now do.
@@ -68,6 +70,43 @@ Any link to `#cookie-settings` also opens the dialog.
 `clrc_is_frontend_request`  return false to skip the banner on a request
 `clrc_log_rate_limit`       consent records accepted per minute (default 240)
 
+== Order of events ==
+
+When a choice is applied: (1) Google Consent Mode and the WP Consent API get
+the new state, (2) the dataLayer event `clrc_consent_update` is pushed,
+(3) allowed scripts and embeds are released in page order, (4) the DOM event
+`clrc:consent` fires.
+
+== The consent log ==
+
+Records are what the visitor's browser reported: consent ID, choices, the
+policy version shown and the time. The endpoint is open to anonymous
+visitors, so a record shows a choice was submitted, not who submitted it.
+No IP address is written to the log. For flood protection a salted hash of
+the address is held for about two minutes. Limits: 20 records a minute per
+client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
+`clrc_log_rate_limit`, `clrc_client_ip`). Logging is best effort; add a
+firewall rate limit on /wp-json/clear-consent/ for busy sites.
+
+== Changelog ==
+
+= 1.1.0 =
+* Blocking no longer switches off for a category that is unticked.
+* Blocker handles ">" inside attribute values and checks exact attribute names.
+* A live script or iframe carrying data-consent is now gated, not exempted.
+* Consent signals are sent before scripts are released; scripts replay in page order.
+* An embed loaded with "Load content" is blocked again when the visitor rejects.
+* Withdrawal cancels scripts still waiting to run.
+* Log: strict validation, records the policy version shown, relabels
+  contradictory entries, drops exact repeats, per-client flood limit,
+  reports failed writes.
+* Builder exemption limited to users who can edit posts.
+* All settings are sanitised on every save. Consent cookie is read strictly.
+* Network installs: clean-up job scheduled per site; uninstall covers all sites.
+
+= 1.0.1 =
+* Builder URL parameters no longer disable the banner for logged-out visitors.
+
 == Known limits ==
 
 * Scripts that other scripts inject at run time are only blocked if the
@@ -78,5 +117,8 @@ Any link to `#cookie-settings` also opens the dialog.
   blocking; exclude those embeds from lazy loading.
 * Withdrawing consent removes common first-party tracking cookies and
   reloads the page. Third-party cookies cannot be removed by any site.
+* Inline module scripts are released in order but may finish out of order,
+  as modules always run asynchronously.
+* Multisite is handled per site but has not been tested on a network.
 * The plugin does not write your cookie policy. List the cookies each
   category sets in your privacy policy.

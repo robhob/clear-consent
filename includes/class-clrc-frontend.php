@@ -43,16 +43,24 @@ class CLRC_Frontend {
 		}
 		$version = (int) CLRC_Settings::get( 'policy_version' );
 
+		// A category the site does not offer is always "denied", whatever an
+		// old cookie says. Only the boolean true grants anything.
+		$enabled = CLRC_Settings::categories();
+		$signal  = static function ( string $cat ) use ( $enabled ): string {
+			return in_array( $cat, $enabled, true ) ? 'g("' . $cat . '")' : '"denied"';
+		};
+		$redact  = in_array( 'marketing', $enabled, true ) ? 'k.marketing!==true' : 'true';
+
 		$js = 'window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
 			. '(function(){var c=null;try{var m=document.cookie.match(/(?:^|; )clrc_consent=([^;]*)/);'
 			. 'if(m){c=JSON.parse(decodeURIComponent(m[1]));}}catch(e){}'
-			. 'var k=c&&c.v===' . $version . '&&c.c?c.c:{};'
-			. 'function g(x){return k[x]?"granted":"denied";}'
-			. 'gtag("consent","default",{ad_storage:g("marketing"),ad_user_data:g("marketing"),'
-			. 'ad_personalization:g("marketing"),analytics_storage:g("statistics"),'
-			. 'functionality_storage:g("preferences"),personalization_storage:g("preferences"),'
+			. 'var k=c&&typeof c==="object"&&c.v===' . $version . '&&c.c&&typeof c.c==="object"?c.c:{};'
+			. 'function g(x){return k[x]===true?"granted":"denied";}'
+			. 'gtag("consent","default",{ad_storage:' . $signal( 'marketing' ) . ',ad_user_data:' . $signal( 'marketing' ) . ','
+			. 'ad_personalization:' . $signal( 'marketing' ) . ',analytics_storage:' . $signal( 'statistics' ) . ','
+			. 'functionality_storage:' . $signal( 'preferences' ) . ',personalization_storage:' . $signal( 'preferences' ) . ','
 			. 'security_storage:"granted",wait_for_update:500});'
-			. 'gtag("set","ads_data_redaction",!k.marketing);})();';
+			. 'gtag("set","ads_data_redaction",' . $redact . ');})();';
 
 		wp_print_inline_script_tag( $js, array( 'data-cc-ignore' => '1' ) );
 	}

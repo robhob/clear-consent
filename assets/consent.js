@@ -2,6 +2,12 @@
  * Clear Consent: banner, preferences dialog and consent enforcement.
  * No dependencies. All consent state lives in a first-party cookie so the
  * page HTML can be cached.
+ *
+ * Order of events when a choice is applied:
+ *   1. Google Consent Mode and the WP Consent API receive the new state.
+ *   2. The dataLayer event `clrc_consent_update` is pushed.
+ *   3. Allowed scripts and embeds are released, in page order.
+ *   4. The DOM event `clrc:consent` fires.
  */
 (function () {
 	'use strict';
@@ -12,6 +18,8 @@
 	}
 
 	var COOKIE = 'clrc_consent';
+	var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+	// Categories the site offers. Anything else can never be allowed.
 	var OPTIONAL = cfg.categories.filter(function (c) { return !c.locked; }).map(function (c) { return c.id; });
 
 	// Cookie name prefixes removed when a category is withdrawn.
@@ -28,15 +36,24 @@
 
 	/* ---------- cookie state ---------- */
 
+	function isPlainObject(v) {
+		return !!v && typeof v === 'object' && !Array.isArray(v);
+	}
+
+	// Only a well-formed cookie counts. Anything else means "no consent".
 	function readState() {
 		var m = document.cookie.match(/(?:^|; )clrc_consent=([^;]*)/);
 		if (!m) { return null; }
 		try {
 			var d = JSON.parse(decodeURIComponent(m[1]));
-			if (d && d.id && d.c) {
-				if (d.v === cfg.version) { return d; }
-				staleId = d.id; // Policy changed: ask again, keep the same ID.
+			if (!isPlainObject(d) || typeof d.id !== 'string' || !UUID.test(d.id) || !isPlainObject(d.c)) {
+				return null;
 			}
+			if (d.v !== cfg.version) {
+				staleId = d.id; // Policy changed: ask again, keep the same ID.
+				return null;
+			}
+			return { id: d.id, v: d.v, t: typeof d.t === 'number' ? d.t : 0, c: normalize(d.c) };
 		} catch (e) { /* unreadable cookie: treat as no consent */ }
 		return null;
 	}
@@ -57,9 +74,10 @@
 		return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
 	}
 
+	// Strict: only the boolean true allows a category, and only offered ones.
 	function normalize(choices) {
 		var out = {};
-		OPTIONAL.forEach(function (id) { out[id] = !!(choices && choices[id]); });
+		OPTIONAL.forEach(function (id) { out[id] = !!choices && choices[id] === true; });
 		return out;
 	}
 
@@ -69,27 +87,51 @@
 		return out;
 	}
 
+	function allowed(cat) {
+		return !!state && state.c[cat] === true;
+	}
+
 	/* ---------- enforcing consent ---------- */
 
 	var queue = [];
 	var running = false;
+	var generation = 0; // Bumped on withdrawal to cancel pending script replay.
+	var manualFrames = []; // Embeds the visitor loaded one at a time.
 
-	function activate(cat) {
-		document.querySelectorAll('script[type="text/plain"][data-consent="' + cat + '"]').forEach(function (n) {
+	// Queue every allowed blocked script in page order, across categories.
+	function release() {
+		document.querySelectorAll('script[type="text/plain"][data-consent]').forEach(function (n) {
+			if (n._clrcQueued || !allowed(n.getAttribute('data-consent'))) { return; }
+			n._clrcQueued = true;
 			queue.push(n);
 		});
 		runQueue();
-		document.querySelectorAll('iframe[data-cc-src][data-consent="' + cat + '"]').forEach(loadIframe);
+		document.querySelectorAll('iframe[data-cc-src][data-consent]').forEach(function (frame) {
+			if (allowed(frame.getAttribute('data-consent'))) { loadIframe(frame, false); }
+		});
 	}
 
-	// Re-create blocked scripts in document order. Scripts that were not
-	// async wait for the previous one, as they would have originally.
+	function cancelQueue() {
+		generation++;
+		queue.forEach(function (n) { n._clrcQueued = false; });
+		queue = [];
+		running = false;
+	}
+
+	// Re-create blocked scripts one at a time. Scripts that were not async
+	// wait for the previous one, as they would have originally. Consent is
+	// rechecked before each script, so a withdrawal stops the rest.
 	function runQueue() {
 		if (running) { return; }
 		var old = queue.shift();
 		if (!old) { return; }
-		if (!old.parentNode) { runQueue(); return; }
+		if (!old.parentNode || !allowed(old.getAttribute('data-consent'))) {
+			old._clrcQueued = false;
+			runQueue();
+			return;
+		}
 		running = true;
+		var mine = generation;
 
 		var s = document.createElement('script');
 		Array.prototype.forEach.call(old.attributes, function (a) {
@@ -100,7 +142,11 @@
 		var type = old.getAttribute('data-cc-type');
 		if (type) { s.type = type; }
 
-		function next() { running = false; runQueue(); }
+		function next() {
+			if (mine !== generation) { return; }
+			running = false;
+			runQueue();
+		}
 
 		if (old.getAttribute('src')) {
 			if (old.hasAttribute('async')) {
@@ -118,16 +164,33 @@
 		}
 	}
 
-	function loadIframe(frame) {
+	function loadIframe(frame, manual) {
 		var src = frame.getAttribute('data-cc-src');
 		if (!src) { return; }
+		frame._clrcSrc = src; // Kept so the embed can be blocked again.
 		frame.removeAttribute('data-cc-src');
 		frame.setAttribute('src', src);
+		if (manual && manualFrames.indexOf(frame) === -1) { manualFrames.push(frame); }
 		if (frame._clrcPlaceholder) {
 			frame._clrcPlaceholder.remove();
 			frame._clrcPlaceholder = null;
 			frame.style.display = frame._clrcDisplay || '';
 		}
+	}
+
+	// Put individually loaded embeds back behind their placeholder unless
+	// their category is now allowed. Replacing the element unloads it.
+	function reblockManualFrames() {
+		var frames = manualFrames;
+		manualFrames = [];
+		frames.forEach(function (frame) {
+			if (!frame.parentNode || allowed(frame.getAttribute('data-consent'))) { return; }
+			var blocked = frame.cloneNode(false);
+			blocked.removeAttribute('src');
+			blocked.setAttribute('data-cc-src', frame._clrcSrc);
+			frame.parentNode.replaceChild(blocked, frame);
+		});
+		placeholders();
 	}
 
 	function placeholders() {
@@ -136,7 +199,7 @@
 			var box = el('div', { 'class': 'clrc-root clrc-placeholder' }, [
 				el('p', {}, [cfg.text.iframe]),
 				el('div', { 'class': 'clrc-actions' }, [
-					el('button', { type: 'button', 'class': 'clrc-btn clrc-btn-primary', onclick: function () { loadIframe(frame); } }, [cfg.text.iframeButton]),
+					el('button', { type: 'button', 'class': 'clrc-btn clrc-btn-primary', onclick: function () { loadIframe(frame, true); } }, [cfg.text.iframeButton]),
 					el('button', { type: 'button', 'class': 'clrc-btn clrc-btn-secondary', onclick: openModal }, [cfg.text.floatLabel])
 				])
 			]);
@@ -173,7 +236,7 @@
 		if (!cfg.consentMode) { return; }
 		window.dataLayer = window.dataLayer || [];
 		function g() { window.dataLayer.push(arguments); }
-		function v(x) { return c[x] ? 'granted' : 'denied'; }
+		function v(x) { return c[x] === true ? 'granted' : 'denied'; }
 		g('consent', 'update', {
 			ad_storage: v('marketing'),
 			ad_user_data: v('marketing'),
@@ -182,7 +245,7 @@
 			functionality_storage: v('preferences'),
 			personalization_storage: v('preferences')
 		});
-		g('set', 'ads_data_redaction', !c.marketing);
+		g('set', 'ads_data_redaction', c.marketing !== true);
 	}
 
 	// WP Consent API, when that plugin is active.
@@ -191,10 +254,10 @@
 		function push() {
 			if (typeof window.wp_set_consent !== 'function') { return false; }
 			window.wp_set_consent('functional', 'allow');
-			window.wp_set_consent('preferences', c.preferences ? 'allow' : 'deny');
-			window.wp_set_consent('statistics', c.statistics ? 'allow' : 'deny');
-			window.wp_set_consent('statistics-anonymous', c.statistics ? 'allow' : 'deny');
-			window.wp_set_consent('marketing', c.marketing ? 'allow' : 'deny');
+			window.wp_set_consent('preferences', c.preferences === true ? 'allow' : 'deny');
+			window.wp_set_consent('statistics', c.statistics === true ? 'allow' : 'deny');
+			window.wp_set_consent('statistics-anonymous', c.statistics === true ? 'allow' : 'deny');
+			window.wp_set_consent('marketing', c.marketing === true ? 'allow' : 'deny');
 			return true;
 		}
 		try {
@@ -203,36 +266,47 @@
 		} catch (e) { /* never let another plugin break the banner */ }
 	}
 
-	function announce(c) {
+	// Tell every listener the new state. Runs before any script is released,
+	// so nothing starts against a stale signal.
+	function signal(c, initial) {
+		if (!initial) { consentModeUpdate(c); } // On load, the head script already set these.
+		wpConsent(c);
 		window.dataLayer = window.dataLayer || [];
 		window.dataLayer.push({
 			event: 'clrc_consent_update',
-			clrc_preferences: !!c.preferences,
-			clrc_statistics: !!c.statistics,
-			clrc_marketing: !!c.marketing
+			clrc_preferences: c.preferences === true,
+			clrc_statistics: c.statistics === true,
+			clrc_marketing: c.marketing === true
 		});
-		document.dispatchEvent(new CustomEvent('clrc:consent', { detail: { id: state.id, choices: c } }));
 	}
 
 	function apply(c, initial) {
-		OPTIONAL.forEach(function (id) { if (c[id]) { activate(id); } });
-		if (!initial) { consentModeUpdate(c); }
-		wpConsent(c);
-		announce(c);
+		signal(c, initial);
+		release();
+		document.dispatchEvent(new CustomEvent('clrc:consent', { detail: { id: state.id, choices: normalize(c) } }));
 		showId();
 	}
 
+	// Best effort: one retry on a server or network failure, never blocking the choice.
 	function log(action) {
 		if (!cfg.logUrl || !window.fetch) { return; }
-		try {
-			fetch(cfg.logUrl, {
-				method: 'POST',
-				keepalive: true,
-				credentials: 'omit',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: state.id, v: state.v, c: state.c, action: action, url: location.pathname })
-			}).catch(function () {});
-		} catch (e) { /* logging must never block the choice */ }
+		var body = JSON.stringify({ id: state.id, v: state.v, c: state.c, action: action, url: location.pathname });
+		function send(retry) {
+			try {
+				fetch(cfg.logUrl, {
+					method: 'POST',
+					keepalive: true,
+					credentials: 'omit',
+					headers: { 'Content-Type': 'application/json' },
+					body: body
+				}).then(function (r) {
+					if (r.status >= 500 && retry) { setTimeout(function () { send(false); }, 3000); }
+				}).catch(function () {
+					if (retry) { setTimeout(function () { send(false); }, 3000); }
+				});
+			} catch (e) { /* logging must never block the choice */ }
+		}
+		send(true);
 	}
 
 	function save(choices, action) {
@@ -246,13 +320,15 @@
 
 		var revoked = prev ? OPTIONAL.filter(function (id) { return prev.c[id] && !c[id]; }) : [];
 		if (revoked.length) {
-			// Scripts that already ran cannot be unloaded: clear their cookies and start clean.
+			// Scripts that already ran cannot be unloaded: stop anything still
+			// queued, clear their cookies and start clean.
+			cancelQueue();
 			revoked.forEach(clearCookies);
-			consentModeUpdate(c);
-			wpConsent(c);
+			signal(c, false);
 			location.reload();
 			return;
 		}
+		reblockManualFrames();
 		apply(c, false);
 		showFloat(true);
 	}
@@ -387,7 +463,7 @@
 
 	function openModal(e) {
 		if (e && e.preventDefault) { e.preventDefault(); }
-		OPTIONAL.forEach(function (id) { ui.toggles[id].checked = !!(state && state.c[id]); });
+		OPTIONAL.forEach(function (id) { ui.toggles[id].checked = allowed(id); });
 		lastFocus = document.activeElement;
 		ui.overlay.hidden = false;
 		document.documentElement.classList.add('clrc-modal-open');
@@ -441,7 +517,7 @@
 	window.ClearConsent = {
 		open: function () { openModal(); },
 		get: function () { return state ? { id: state.id, version: state.v, choices: normalize(state.c) } : null; },
-		has: function (cat) { return cat === 'necessary' || !!(state && state.c[cat]); }
+		has: function (cat) { return cat === 'necessary' || allowed(cat); }
 	};
 
 	if (document.readyState === 'loading') {

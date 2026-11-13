@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Clear Consent
  * Description:       Lightweight cookie consent for GDPR and POPIA: opt-in banner, script and embed blocking, Google Consent Mode v2, WP Consent API support and a consent log.
- * Version:           1.0.1
+ * Version:           1.1.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CLRC_VERSION', '1.0.1' );
+define( 'CLRC_VERSION', '1.1.0' );
 define( 'CLRC_FILE', __FILE__ );
 define( 'CLRC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLRC_URL', plugin_dir_url( __FILE__ ) );
@@ -55,9 +55,10 @@ function clrc_is_frontend_request(): bool {
 	if ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) {
 		return false;
 	}
-	// Page-builder editing and preview frames. Only for signed-in users, so a
-	// visitor cannot switch blocking off by adding one of these to the URL.
-	if ( is_user_logged_in() ) {
+	// Page-builder editing and preview frames. Only for users who can edit
+	// content, so nobody else can switch blocking off by adding one of these
+	// to the URL.
+	if ( current_user_can( 'edit_posts' ) ) {
 		$builder_params = array( 'elementor-preview', 'et_fb', 'et_pb_preview', 'fl_builder', 'ct_builder', 'bricks', 'vc_editable', 'tve', 'breakdance', 'breakdance_iframe' );
 		foreach ( $builder_params as $param ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended

@@ -175,7 +175,7 @@ class CLRC_Admin {
 				self::checkbox( 'cat_statistics', __( 'Statistics', 'clear-consent' ) );
 				echo '<br>';
 				self::checkbox( 'cat_marketing', __( 'Marketing', 'clear-consent' ) );
-				echo '<p class="description">' . esc_html__( 'Only offer categories the site actually uses. Strictly necessary is always on.', 'clear-consent' ) . '</p></fieldset>';
+				echo '<p class="description">' . esc_html__( 'Only offer categories the site actually uses. Strictly necessary is always on. Unticking a category hides it from visitors; anything matching its patterns below stays blocked for everyone, because nobody can consent to it.', 'clear-consent' ) . '</p></fieldset>';
 				self::row_close();
 
 				self::row_open( __( 'Privacy policy URL', 'clear-consent' ) );
@@ -249,7 +249,7 @@ class CLRC_Admin {
 			<table class="form-table" role="presentation">
 				<?php
 				self::row_open( __( 'Record of consent', 'clear-consent' ) );
-				self::checkbox( 'log_enabled', __( 'Keep a record of each choice', 'clear-consent' ), __( 'Stores a random consent ID, the choices, the policy version and the time. No IP address is stored.', 'clear-consent' ) );
+				self::checkbox( 'log_enabled', __( 'Keep a record of each choice', 'clear-consent' ), __( 'Stores a random consent ID, the choices, the policy version and the time. No IP address is stored in the log; a scrambled copy is held for about two minutes to stop flooding.', 'clear-consent' ) );
 				self::row_close();
 
 				self::row_open( __( 'Keep records for (months)', 'clear-consent' ) );
@@ -363,6 +363,19 @@ class CLRC_Admin {
 		$per_page = 50;
 		$result   = CLRC_Log::query( $search, $page, $per_page );
 		$pages    = (int) ceil( $result['total'] / $per_page );
+		$failed   = (int) get_option( 'clrc_log_last_error', 0 );
+		if ( $failed && $failed > time() - WEEK_IN_SECONDS ) {
+			printf(
+				'<div class="notice notice-warning inline"><p>%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %s: date and time */
+						__( 'At least one consent record could not be saved. Last failure: %s UTC. Check the database and the site error log.', 'clear-consent' ),
+						gmdate( 'Y-m-d H:i', $failed )
+					)
+				)
+			);
+		}
 		$labels   = array(
 			'accept_all' => __( 'Accepted all', 'clear-consent' ),
 			'reject_all' => __( 'Rejected all', 'clear-consent' ),
