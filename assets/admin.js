@@ -32,6 +32,9 @@
 		});
 		if (!found) { return false; }
 		cards.forEach(function (card) { card.hidden = card.getAttribute('data-section') !== slug; });
+		// Export and import have their own buttons; there is nothing to save.
+		var bar = root.querySelector('.clrc-savebar');
+		if (bar) { bar.hidden = slug === 'transfer'; }
 		remember(slug);
 		return true;
 	}

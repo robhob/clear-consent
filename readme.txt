@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.3.0
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
@@ -32,6 +32,23 @@ serve Google ads to EU/UK visitors (those need a Google-certified CMP).
 4. If something still loads before consent, add part of its script address
    to the matching pattern list.
 5. Clear any page cache or CDN after changing settings.
+
+== Copying settings to another site ==
+
+Settings > Clear Consent > Export & import downloads the settings as a file
+and loads one on another site. The privacy policy URL, the policy version and
+the consent log are not included; they belong to each site.
+
+== Updates ==
+
+New versions appear on the Plugins and Updates screens and install with one
+click. WordPress asks GitHub for the latest release about twice a day; the
+request does not include the site's address. The page cache is cleared on the
+first admin visit after an update.
+
+To publish a version: raise the version number, tag it (for example v1.3.0)
+and attach clear-consent.zip to a GitHub release. The zip must contain one
+folder named clear-consent.
 
 == How blocking works ==
 
@@ -91,6 +108,11 @@ client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
 firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
+
+= 1.3.0 =
+* Settings can be exported to a file and imported on another site.
+* New versions install from the Plugins screen, from GitHub releases.
+* The page cache is cleared once after each update.
 
 = 1.2.2 =
 * The "Cookie settings" button is now a small cookie icon that shows its

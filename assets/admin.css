@@ -114,7 +114,8 @@
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.clrc-card[hidden] {
+.clrc-card[hidden],
+.clrc-savebar[hidden] {
 	display: none;
 }
 

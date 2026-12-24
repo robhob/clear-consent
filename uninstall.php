@@ -16,6 +16,8 @@ function clrc_uninstall_site(): void {
 	delete_option( 'clrc_settings' );
 	delete_option( 'clrc_db_version' );
 	delete_option( 'clrc_log_last_error' );
+	delete_option( 'clrc_version' );
+	delete_site_transient( 'clrc_release' );
 	wp_clear_scheduled_hook( 'clrc_prune_log' );
 
 	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery

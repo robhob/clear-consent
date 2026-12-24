@@ -12,6 +12,9 @@ class CLRC_Admin {
 	const PAGE     = 'clear-consent';
 	const PER_PAGE = 50;
 
+	/** Largest settings file accepted, in bytes. */
+	const MAX_IMPORT = 262144;
+
 	/** @var int Counter for unique tooltip ids. */
 	private static $tip_count = 0;
 
@@ -21,6 +24,9 @@ class CLRC_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_clrc_bump_version', array( __CLASS__, 'bump_version' ) );
 		add_action( 'admin_post_clrc_delete_log', array( __CLASS__, 'delete_log' ) );
+		add_action( 'admin_post_clrc_export_settings', array( __CLASS__, 'export_settings' ) );
+		add_action( 'admin_post_clrc_import_settings', array( __CLASS__, 'import_settings' ) );
+		add_action( 'admin_init', array( __CLASS__, 'after_update' ) );
 		add_action( 'update_option_' . CLRC_Settings::OPTION, array( __CLASS__, 'purge_caches' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( CLRC_FILE ), array( __CLASS__, 'action_links' ) );
 	}
@@ -99,6 +105,64 @@ class CLRC_Admin {
 		exit;
 	}
 
+	/** Download this site's settings as a file for another site. */
+	public static function export_settings(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'clear-consent' ), 403 );
+		}
+		check_admin_referer( 'clrc_export_settings' );
+
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="clear-consent-settings-' . gmdate( 'Y-m-d' ) . '.json"' );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON download.
+		echo wp_json_encode(
+			array(
+				'plugin'   => 'clear-consent',
+				'format'   => 1,
+				'version'  => CLRC_VERSION,
+				'settings' => CLRC_Settings::portable(),
+			),
+			JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+		);
+		exit;
+	}
+
+	/** Replace this site's settings with those in an export file. */
+	public static function import_settings(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'clear-consent' ), 403 );
+		}
+		check_admin_referer( 'clrc_import_settings' );
+
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput -- checked here; contents are validated below.
+		$file = isset( $_FILES['clrc_file'] ) && is_array( $_FILES['clrc_file'] ) ? $_FILES['clrc_file'] : array();
+		// phpcs:enable
+		$tmp      = isset( $file['tmp_name'] ) && is_string( $file['tmp_name'] ) ? $file['tmp_name'] : '';
+		$settings = null;
+		if ( '' !== $tmp && UPLOAD_ERR_OK === ( $file['error'] ?? null ) && is_uploaded_file( $tmp ) && filesize( $tmp ) <= self::MAX_IMPORT ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local upload.
+			$settings = CLRC_Settings::parse_export( (string) file_get_contents( $tmp ) );
+		}
+		if ( null !== $settings ) {
+			// Saving runs the same sanitiser as the settings form.
+			update_option( CLRC_Settings::OPTION, $settings );
+			CLRC_Settings::flush();
+		}
+
+		wp_safe_redirect( self::url( array( 'clrc_import' => null === $settings ? 'failed' : 'done' ) ) . '#clrc-sec-transfer' );
+		exit;
+	}
+
+	/** Cached pages were built by the previous version, so clear them once. */
+	public static function after_update(): void {
+		if ( get_option( 'clrc_version' ) === CLRC_VERSION ) {
+			return;
+		}
+		update_option( 'clrc_version', CLRC_VERSION, false );
+		self::purge_caches();
+	}
+
 	/**
 	 * The banner configuration is part of the page HTML, so cached pages
 	 * need clearing when settings change. Covers the common cache plugins.
@@ -132,6 +196,7 @@ class CLRC_Admin {
 		$tab     = isset( $_GET['tab'] ) && 'log' === $_GET['tab'] ? 'log' : 'settings';
 		$bumped  = isset( $_GET['clrc_bumped'] );
 		$deleted = isset( $_GET['clrc_deleted'] ) ? absint( $_GET['clrc_deleted'] ) : null;
+		$import  = isset( $_GET['clrc_import'] ) ? sanitize_key( wp_unslash( $_GET['clrc_import'] ) ) : '';
 		// phpcs:enable
 		$enabled = (bool) CLRC_Settings::get( 'enabled' );
 		?>
@@ -151,6 +216,11 @@ class CLRC_Admin {
 
 			<?php if ( $bumped ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Policy version raised. Every visitor will be asked for consent again. If a page cache or CDN is in use, clear it now.', 'clear-consent' ); ?></p></div>
+			<?php endif; ?>
+			<?php if ( 'done' === $import ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings imported. Check them, then clear any page cache or CDN.', 'clear-consent' ); ?></p></div>
+			<?php elseif ( 'failed' === $import ) : ?>
+				<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'Nothing was imported. Choose a settings file exported from Clear Consent.', 'clear-consent' ); ?></p></div>
 			<?php endif; ?>
 			<?php if ( null !== $deleted ) : ?>
 				<div class="notice notice-success is-dismissible"><p>
@@ -285,6 +355,7 @@ class CLRC_Admin {
 			'records'    => __( 'Consent records', 'clear-consent' ),
 			'appearance' => __( 'Appearance', 'clear-consent' ),
 			'wording'    => __( 'Wording', 'clear-consent' ),
+			'transfer'   => __( 'Export & import', 'clear-consent' ),
 		);
 		?>
 		<div class="clrc-layout">
@@ -332,9 +403,37 @@ class CLRC_Admin {
 						<?php submit_button( __( 'Raise policy version', 'clear-consent' ), 'secondary', 'submit', false ); ?>
 					</form>
 				</section>
+				<?php self::section_transfer(); ?>
 			</div>
 		</div>
 		<?php
+	}
+
+	private static function section_transfer(): void {
+		self::card_open( 'transfer', __( 'Export & import', 'clear-consent' ), __( 'Copy these settings to another site. The privacy policy URL, the policy version and the consent log always stay with their own site.', 'clear-consent' ) );
+
+		self::field_open( __( 'Export', 'clear-consent' ), __( 'Downloads the saved settings as a file. Save any changes first.', 'clear-consent' ) );
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="clrc_export_settings">
+			<?php wp_nonce_field( 'clrc_export_settings', '_wpnonce', true ); ?>
+			<?php submit_button( __( 'Download settings', 'clear-consent' ), 'secondary', 'submit', false, array( 'id' => 'clrc-export-settings' ) ); ?>
+		</form>
+		<?php
+		self::field_close();
+
+		self::field_open( __( 'Import', 'clear-consent' ), __( 'Replaces the settings on this site with those in the file. To be able to go back, download the current settings first.', 'clear-consent' ), 'file' );
+		?>
+		<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" onsubmit="return confirm( <?php echo esc_attr( wp_json_encode( __( 'Replace the settings on this site with those in the file?', 'clear-consent' ) ) ); ?> );">
+			<input type="hidden" name="action" value="clrc_import_settings">
+			<?php wp_nonce_field( 'clrc_import_settings', '_wpnonce', true ); ?>
+			<p><input type="file" id="clrc-file" name="clrc_file" accept=".json,application/json" required></p>
+			<?php submit_button( __( 'Import settings', 'clear-consent' ), 'secondary', 'submit', false, array( 'id' => 'clrc-import-settings' ) ); ?>
+		</form>
+		<?php
+		self::field_close();
+
+		self::card_close();
 	}
 
 	private static function section_general(): void {

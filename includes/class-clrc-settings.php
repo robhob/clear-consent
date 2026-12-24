@@ -208,6 +208,31 @@ class CLRC_Settings {
 	}
 
 	/**
+	 * Settings that belong to one site, so they are neither exported nor
+	 * imported: its policy version and its privacy policy address.
+	 */
+	const SITE_ONLY = array( 'policy_version', 'policy_url' );
+
+	/** Settings that can be copied to another site. */
+	public static function portable(): array {
+		return array_diff_key( array_intersect_key( self::all(), self::defaults() ), array_flip( self::SITE_ONLY ) );
+	}
+
+	/**
+	 * Read an export file. Returns the known settings in it, or null when it
+	 * is not a Clear Consent export. Values are sanitised on save.
+	 */
+	public static function parse_export( string $json ): ?array {
+		$data = json_decode( $json, true, 5 );
+		if ( ! is_array( $data ) || 'clear-consent' !== ( $data['plugin'] ?? '' ) || 1 !== ( $data['format'] ?? 0 ) || ! isset( $data['settings'] ) || ! is_array( $data['settings'] ) ) {
+			return null;
+		}
+		$known    = array_diff_key( self::defaults(), array_flip( self::SITE_ONLY ) );
+		$settings = array_filter( array_intersect_key( $data['settings'], $known ), 'is_scalar' );
+		return $settings ? $settings : null;
+	}
+
+	/**
 	 * Sanitise the settings form. The policy version is never taken from
 	 * the form; it only changes through the "ask everyone again" action.
 	 */

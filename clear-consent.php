@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Clear Consent
  * Description:       Lightweight cookie consent for GDPR and POPIA: opt-in banner, script and embed blocking, Google Consent Mode v2, WP Consent API support and a consent log.
- * Version:           1.2.2
+ * Version:           1.3.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CLRC_VERSION', '1.2.2' );
+define( 'CLRC_VERSION', '1.3.0' );
 define( 'CLRC_FILE', __FILE__ );
 define( 'CLRC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLRC_URL', plugin_dir_url( __FILE__ ) );
@@ -25,6 +25,7 @@ require_once CLRC_DIR . 'includes/class-clrc-blocker.php';
 require_once CLRC_DIR . 'includes/class-clrc-log.php';
 require_once CLRC_DIR . 'includes/class-clrc-frontend.php';
 require_once CLRC_DIR . 'includes/class-clrc-admin.php';
+require_once CLRC_DIR . 'includes/class-clrc-updater.php';
 
 register_activation_hook( __FILE__, array( 'CLRC_Log', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'CLRC_Log', 'deactivate' ) );
@@ -35,6 +36,7 @@ add_action(
 		CLRC_Log::init();
 		CLRC_Blocker::init();
 		CLRC_Frontend::init();
+		CLRC_Updater::init();
 		if ( is_admin() ) {
 			CLRC_Admin::init();
 		}
