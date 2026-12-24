@@ -5,8 +5,21 @@ Requires PHP: 7.4
 Stable tag: 1.3.0
 License: GPL-2.0-or-later
 
-Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
-serve Google ads to EU/UK visitors (those need a Google-certified CMP).
+Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind.
+
+== Use at your own risk ==
+
+This plugin is provided as is, without warranty of any kind. Installing it
+does not by itself make a site compliant with GDPR, POPIA or any other law,
+and nothing here is legal advice. Test it on your own site and check your own
+obligations.
+
+== Not for sites that show Google ads ==
+
+Google requires a certified consent management platform for ads served
+through AdSense, Ad Manager or AdMob to visitors in the EEA, the UK or
+Switzerland. Clear Consent is not certified, and its Google Consent Mode
+support does not change that.
 
 == What it does ==
 
