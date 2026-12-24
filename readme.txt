@@ -59,9 +59,11 @@ click. WordPress asks GitHub for the latest release about twice a day; the
 request does not include the site's address. The page cache is cleared on the
 first admin visit after an update.
 
-To publish a version: raise the version number, tag it (for example v1.3.0)
-and attach clear-consent.zip to a GitHub release. The zip must contain one
-folder named clear-consent.
+To publish a version: raise the version number, commit, and wait for the tests
+to pass. Then tag it (for example v1.3.0) and attach clear-consent.zip to a
+GitHub release. Build the zip with:
+
+git archive --prefix=clear-consent/ -o clear-consent.zip HEAD
 
 == How blocking works ==
 

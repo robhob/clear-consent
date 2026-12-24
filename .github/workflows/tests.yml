@@ -1,0 +1,52 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported PHP, versions in common use, and the newest.
+        image: ['php:7.4-cli', 'php:8.1-cli', 'php:8.3-cli', 'php:8.5-cli', 'php:cli']
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check syntax
+        run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run the tests
+        run: php tests/run.php
+
+  package:
+    name: JavaScript and zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check JavaScript syntax
+        run: for f in assets/*.js; do node --check "$f"; done
+      - name: Build the zip and check what is in it
+        run: |
+          git archive --prefix=clear-consent/ -o clear-consent.zip HEAD
+          unzip -Z1 clear-consent.zip | tee files.txt
+          grep -qx 'clear-consent/clear-consent.php' files.txt
+          grep -v -e '^clear-consent/$' -e '^clear-consent/assets/' -e '^clear-consent/includes/' \
+            -e '^clear-consent/clear-consent\.php$' -e '^clear-consent/uninstall\.php$' \
+            -e '^clear-consent/readme\.txt$' -e '^clear-consent/LICENSE$' files.txt > extra.txt || true
+          if [ -s extra.txt ]; then
+            cat extra.txt
+            echo 'Unexpected files in the zip.'
+            exit 1
+          fi

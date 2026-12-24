@@ -37,6 +37,16 @@ Use the zip from the release, not GitHub's "Download ZIP" button: its folder nam
 
 The full list, along with shortcodes, filters and the changelog, is in [readme.txt](readme.txt).
 
+## Development
+
+Run the tests with PHP; nothing else is needed:
+
+```
+php tests/run.php
+```
+
+GitHub runs them on every push, from PHP 7.4 to the newest version. They cover script and embed blocking, settings, the consent log and the update check. They do not run a real WordPress site or test the banner in a browser.
+
 ## Licence
 
 [GPL-2.0-or-later](LICENSE).
