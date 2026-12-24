@@ -11,7 +11,8 @@ Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind. No 
 ## What it does
 
 - Opt-in banner where Accept all and Reject all carry equal weight
-- Holds back matching scripts and embeds until the visitor allows them
+- Holds back matching scripts, embeds and tracking pixels until the visitor allows them
+- Tells visitors which cookies each category uses, in the dialog and as a table for your privacy policy
 - Preferences, Statistics and Marketing categories, changeable at any time
 - Google Consent Mode v2 and WP Consent API support
 - Consent log with a random ID, the choices, the policy version, the page path and the time; no IP addresses
@@ -31,7 +32,8 @@ Use the zip from the release, not GitHub's "Download ZIP" button: its folder nam
 
 ## Known limits
 
-- Tracking pixels placed directly in a page as images are not blocked.
+- Image tracking pixels are blocked by address, so an uncommon one needs adding to a pattern list.
+- The cookie list is filled in by hand; the plugin does not scan the site.
 - Trackers merged into a combined file by an optimisation plugin can be missed.
 - Multisite has not been tested.
 

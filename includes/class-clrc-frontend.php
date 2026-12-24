@@ -13,6 +13,7 @@ class CLRC_Frontend {
 	public static function init(): void {
 		add_shortcode( 'clear_consent_settings', array( __CLASS__, 'shortcode_settings' ) );
 		add_shortcode( 'clear_consent_id', array( __CLASS__, 'shortcode_id' ) );
+		add_shortcode( 'clear_consent_cookies', array( __CLASS__, 'shortcode_cookies' ) );
 
 		if ( ! CLRC_Settings::get( 'enabled' ) ) {
 			return;
@@ -104,6 +105,17 @@ class CLRC_Frontend {
 			);
 		}
 
+		// What visitors are told about each category's cookies.
+		$cookies = array();
+		foreach ( CLRC_Settings::cookies() as $cookie ) {
+			$cat = $cookie['category'];
+			unset( $cookie['category'] );
+			$cookies[ $cat ][] = $cookie;
+		}
+		foreach ( $categories as $i => $category ) {
+			$categories[ $i ]['cookies'] = $cookies[ $category['id'] ] ?? array();
+		}
+
 		$config = array(
 			'version'     => (int) $s['policy_version'],
 			'cookieDays'  => (int) $s['cookie_days'],
@@ -134,8 +146,11 @@ class CLRC_Frontend {
 				'iframe'       => $s['text_iframe'],
 				'iframeButton' => $s['text_iframe_button'],
 				'floatLabel'   => $s['text_float_label'],
-				'close'        => __( 'Close', 'clear-consent' ),
-				'consentId'    => __( 'Consent ID', 'clear-consent' ),
+				'close'        => $s['text_close'],
+				'consentId'    => $s['text_consent_id'],
+				'cookies'      => $s['text_cookies'],
+				'cookieSetBy'  => $s['text_cookie_provider'],
+				'cookieLasts'  => $s['text_cookie_duration'],
 			),
 		);
 
@@ -146,6 +161,30 @@ class CLRC_Frontend {
 	public static function shortcode_settings( $atts ): string {
 		$atts = shortcode_atts( array( 'label' => CLRC_Settings::get( 'text_float_label' ) ), $atts, 'clear_consent_settings' );
 		return '<a href="#cookie-settings" class="clrc-open-settings" role="button">' . esc_html( $atts['label'] ) . '</a>';
+	}
+
+	/** [clear_consent_cookies] shows the cookie list as a table, for a privacy policy. */
+	public static function shortcode_cookies(): string {
+		$cookies = CLRC_Settings::cookies();
+		if ( ! $cookies ) {
+			return '';
+		}
+		$columns = array( 'name', 'category', 'provider', 'purpose', 'duration' );
+		$out     = '<div class="clrc-cookie-table"><table><thead><tr>';
+		foreach ( $columns as $column ) {
+			$out .= '<th scope="col">' . esc_html( CLRC_Settings::get( 'text_cookie_' . $column ) ) . '</th>';
+		}
+		$out .= '</tr></thead><tbody>';
+		foreach ( $cookies as $cookie ) {
+			$cookie['category'] = CLRC_Settings::get( 'text_' . $cookie['category'] . '_title' );
+			$out               .= '<tr>';
+			foreach ( $columns as $column ) {
+				$value = esc_html( $cookie[ $column ] );
+				$out  .= '<td>' . ( 'name' === $column ? '<code>' . $value . '</code>' : $value ) . '</td>';
+			}
+			$out .= '</tr>';
+		}
+		return $out . '</tbody></table></div>';
 	}
 
 	/** [clear_consent_id] shows the visitor's own consent ID, for data requests. */

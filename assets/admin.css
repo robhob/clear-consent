@@ -617,3 +617,89 @@
 		transition: none !important;
 	}
 }
+
+/* Cookie list */
+.clrc-cookie-editor[hidden],
+.clrc-cookie-text[hidden] {
+	display: none;
+}
+
+.clrc-cookie-editor table {
+	min-width: 720px;
+}
+
+.clrc-cookie-editor input[type="text"],
+.clrc-cookie-editor select {
+	width: 100%;
+	max-width: none;
+}
+
+.clrc-cookie-editor th:nth-child(1) {
+	width: 17%;
+}
+
+.clrc-cookie-editor th:nth-child(2) {
+	width: 130px;
+}
+
+.clrc-cookie-editor th:nth-child(4) {
+	width: 34%;
+}
+
+.clrc-cookie-editor td {
+	vertical-align: middle;
+}
+
+.clrc-cookie-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* Too narrow for a table: each cookie becomes a small group of labelled fields. */
+@media (max-width: 1200px) {
+	.clrc-cookie-editor table {
+		min-width: 0;
+	}
+
+	.clrc-cookie-editor thead {
+		display: none;
+	}
+
+	.clrc-cookie-editor tr {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 10px 14px;
+		padding: 14px;
+	}
+
+	.clrc-cookie-editor tr + tr {
+		border-top: 1px solid #dcdcde;
+	}
+
+	.clrc-cookie-editor td {
+		display: block;
+		padding: 0;
+	}
+
+	.clrc-cookie-editor td::before {
+		content: attr(data-label);
+		display: block;
+		margin-bottom: 4px;
+		font-weight: 600;
+	}
+
+	.clrc-cookie-editor td:nth-child(4) {
+		grid-column: 1 / -1;
+		order: 1;
+	}
+
+	.clrc-cookie-editor td:last-child {
+		grid-column: 1 / -1;
+		order: 2;
+	}
+
+	.clrc-cookie-editor td:last-child::before {
+		content: none;
+	}
+}

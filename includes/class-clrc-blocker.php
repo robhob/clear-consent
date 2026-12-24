@@ -42,6 +42,42 @@ class CLRC_Blocker {
 		'text/x-javascript',
 	);
 
+	/**
+	 * Addresses of image tracking pixels, on top of the patterns in the
+	 * settings. Kept here so that sites with a saved list are covered too.
+	 */
+	const PIXELS = array(
+		'statistics' => array(
+			'google-analytics.com/collect',
+			'google-analytics.com/__utm.gif',
+			'matomo.php?',
+			'piwik.php?',
+			'mc.yandex.ru/watch',
+			'c.clarity.ms/c.gif',
+			'pixel.wp.com/g.gif',
+			'scorecardresearch.com',
+			'pixel.quantserve.com',
+		),
+		'marketing'  => array(
+			'facebook.com/tr?',
+			'facebook.com/tr/',
+			'px.ads.linkedin.com',
+			'dc.ads.linkedin.com',
+			'doubleclick.net',
+			'googleadservices.com/pagead',
+			'google.com/pagead',
+			'bat.bing.com',
+			'analytics.twitter.com',
+			't.co/i/adsct',
+			'ct.pinterest.com',
+			'tr.snapchat.com',
+			'analytics.tiktok.com',
+			'q.quora.com',
+			'alb.reddit.com',
+			'track.hubspot.com',
+		),
+	);
+
 	/** Elements whose content is plain text to a browser, never markup. */
 	const RAW_TEXT = array( 'style', 'textarea', 'title', 'xmp' );
 
@@ -136,6 +172,14 @@ class CLRC_Blocker {
 				$done = $after;
 			}
 
+			if ( 'img' === $name ) {
+				if ( $scripts && $done <= $start ) {
+					$out .= substr( $html, $done, $start - $done ) . self::rewrite_image( $m[0], $m[2] );
+					$done = $after;
+				}
+				continue;
+			}
+
 			$raw = in_array( $name, self::RAW_TEXT, true );
 			if ( ! $raw && 'script' !== $name && 'noscript' !== $name ) {
 				continue;
@@ -161,7 +205,7 @@ class CLRC_Blocker {
 			} elseif ( 'noscript' === $name ) {
 				$body = substr( $html, $after, $close - $after );
 				$gt   = strpos( $html, '>', $close );
-				if ( $scripts && $done <= $start && false !== $gt && '' !== self::match_category( $body ) ) {
+				if ( $scripts && $done <= $start && false !== $gt && '' !== self::match_pixel( $body ) ) {
 					// Drop no-JavaScript tracking pixels; they cannot ask for consent.
 					$out .= substr( $html, $done, $start - $done );
 					$done = $gt + 1;
@@ -245,11 +289,22 @@ class CLRC_Blocker {
 
 	/** Find the consent category a piece of markup belongs to, or ''. */
 	private static function match_category( string $haystack ): string {
+		return self::match( $haystack, self::patterns() );
+	}
+
+	/** As match_category(), for images: also knows the addresses of pixels. */
+	private static function match_pixel( string $haystack ): string {
+		$cat = self::match_category( $haystack );
+		return '' !== $cat ? $cat : self::match( $haystack, self::PIXELS );
+	}
+
+	/** @param array<string,string[]> $patterns Category => texts to look for. */
+	private static function match( string $haystack, array $patterns ): string {
 		if ( '' === trim( $haystack ) ) {
 			return '';
 		}
 		$advanced = CLRC_Settings::get( 'consent_mode' ) && CLRC_Settings::get( 'google_advanced' );
-		foreach ( self::patterns() as $cat => $needles ) {
+		foreach ( $patterns as $cat => $needles ) {
 			foreach ( $needles as $needle ) {
 				if ( false === stripos( $haystack, $needle ) ) {
 					continue;
@@ -365,6 +420,28 @@ class CLRC_Blocker {
 		}
 		$attrs = rtrim( $attrs );
 		return '<script' . $extra . ( '' === $attrs ? '' : ' ' . ltrim( $attrs ) ) . '>';
+	}
+
+	/** The start tag to output for an image: gated when it is a tracking pixel. */
+	private static function rewrite_image( string $full, string $attrs ): string {
+		$map = self::parse_attrs( $attrs );
+		$src = self::clean_url( $map['src'] ?? '' );
+		// Images built into the page make no request, whatever their data says.
+		if ( isset( $map['data-cc-ignore'] ) || '' === $src || 0 === stripos( $src, 'data:' ) ) {
+			return $full;
+		}
+		$cat = isset( $map['data-consent'] ) ? self::valid_category( $map['data-consent'] ) : '';
+		if ( '' === $cat ) {
+			$cat = self::match_pixel( $src );
+		}
+		if ( '' === $cat ) {
+			return $full;
+		}
+		foreach ( array( 'src', 'srcset', 'data-consent', 'data-cc-src' ) as $name ) {
+			$attrs = self::strip_attr( $attrs, $name );
+		}
+		$attrs = trim( $attrs );
+		return '<img data-consent="' . esc_attr( $cat ) . '" data-cc-src="' . esc_attr( $src ) . '"' . ( '' === $attrs ? '' : ' ' . $attrs ) . '>';
 	}
 
 	/** The start tag to output for an iframe: gated, or unchanged. */

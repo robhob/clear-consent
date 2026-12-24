@@ -351,6 +351,67 @@
 	}
 }
 
+/* Cookie list: folded in the dialog, a table in the privacy policy */
+.clrc-root .clrc-cookies {
+	margin: 8px 0 0;
+	font-size: 13px;
+}
+
+.clrc-root .clrc-cookies summary {
+	width: fit-content;
+	padding: 2px 0;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.clrc-root .clrc-cookies summary:focus-visible {
+	outline: 3px solid var(--clrc-primary);
+	outline-offset: 2px;
+}
+
+.clrc-root .clrc-cookies ul {
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.clrc-root .clrc-cookies li {
+	margin: 0;
+	padding: 8px 0;
+	border-top: 1px solid var(--clrc-border);
+	line-height: 1.45;
+	list-style: none;
+}
+
+.clrc-root .clrc-cookies li code,
+.clrc-root .clrc-cookies li span {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.clrc-root .clrc-cookies li code {
+	padding: 0;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: inherit;
+	background: none;
+}
+
+.clrc-root .clrc-cookie-facts {
+	opacity: 0.8;
+}
+
+.clrc-cookie-table {
+	overflow-x: auto;
+}
+
+.clrc-cookie-table th,
+.clrc-cookie-table td {
+	padding: 8px 16px 8px 0;
+	text-align: left;
+	vertical-align: top;
+}
+
 /* Blocked embed placeholder */
 .clrc-placeholder {
 	display: flex;

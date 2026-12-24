@@ -109,6 +109,13 @@
 		document.querySelectorAll('iframe[data-cc-src][data-consent]').forEach(function (frame) {
 			if (allowed(frame.getAttribute('data-consent'))) { loadIframe(frame, false); }
 		});
+		// Tracking pixels: giving the image its address back sends the request.
+		document.querySelectorAll('img[data-cc-src][data-consent]').forEach(function (img) {
+			if (!allowed(img.getAttribute('data-consent'))) { return; }
+			var src = img.getAttribute('data-cc-src');
+			img.removeAttribute('data-cc-src');
+			img.setAttribute('src', src);
+		});
 	}
 
 	function cancelQueue() {
@@ -385,6 +392,25 @@
 		return svg;
 	}
 
+	// The cookies in one category, folded away until the visitor asks.
+	function cookieList(cookies) {
+		if (!cookies || !cookies.length) { return null; }
+		var t = cfg.text;
+		return el('details', { 'class': 'clrc-cookies' }, [
+			el('summary', {}, [t.cookies + ' (' + cookies.length + ')']),
+			el('ul', {}, cookies.map(function (c) {
+				var facts = [];
+				if (c.provider) { facts.push(t.cookieSetBy + ': ' + c.provider); }
+				if (c.duration) { facts.push(t.cookieLasts + ': ' + c.duration); }
+				return el('li', {}, [
+					el('code', {}, [c.name]),
+					c.purpose ? el('span', {}, [c.purpose]) : null,
+					facts.length ? el('span', { 'class': 'clrc-cookie-facts' }, [facts.join(' · ')]) : null
+				]);
+			}))
+		]);
+	}
+
 	function build() {
 		var t = cfg.text;
 		var policy = cfg.policyUrl ? el('a', { href: cfg.policyUrl, 'class': 'clrc-link' }, [t.policyLabel]) : null;
@@ -426,7 +452,8 @@
 					cat.locked ? el('span', { 'class': 'clrc-always' }, [t.alwaysOn]) : null,
 					input
 				]),
-				el('p', { 'class': 'clrc-cat-desc', id: inputId + '-desc' }, [cat.desc])
+				el('p', { 'class': 'clrc-cat-desc', id: inputId + '-desc' }, [cat.desc]),
+				cookieList(cat.cookies)
 			]);
 		}));
 
@@ -506,7 +533,7 @@
 	function trapFocus(e) {
 		if (e.key === 'Escape') { closeModal(); return; }
 		if (e.key !== 'Tab') { return; }
-		var items = ui.modal.querySelectorAll('button, a[href], input:not([disabled])');
+		var items = ui.modal.querySelectorAll('button, a[href], summary, input:not([disabled])');
 		if (!items.length) { return; }
 		var first = items[0];
 		var last = items[items.length - 1];

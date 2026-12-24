@@ -126,6 +126,62 @@
 		if (!e.target.closest || !e.target.closest('.clrc-tip')) { closeAll(null); }
 	});
 
+	/* ---------- cookie list ---------- */
+
+	// A table over the plain text field that is saved, one cookie per line.
+	var editor = root.querySelector('.clrc-cookie-editor');
+	var store = document.getElementById('clrc-cookie-list');
+	if (editor && store) {
+		var body = editor.querySelector('tbody');
+		var rowTemplate = editor.querySelector('template');
+
+		var syncList = function () {
+			var lines = [];
+			body.querySelectorAll('tr').forEach(function (row) {
+				var values = Array.prototype.map.call(row.querySelectorAll('input, select'), function (field) {
+					return field.value.replace(/\|/g, '/').trim();
+				});
+				if (values[0]) { lines.push(values.join(' | ')); }
+			});
+			store.value = lines.join('\n');
+		};
+
+		var addRow = function (values) {
+			var row = rowTemplate.content.firstElementChild.cloneNode(true);
+			row.querySelectorAll('input, select').forEach(function (field, i) { field.value = values[i] || ''; });
+			body.appendChild(row);
+			return row;
+		};
+
+		store.value.split('\n').forEach(function (line) {
+			var parts = line.split('|').map(function (part) { return part.trim(); });
+			if (parts[0]) { addRow(parts); }
+		});
+
+		editor.addEventListener('input', syncList);
+		editor.addEventListener('change', syncList);
+		editor.addEventListener('click', function (e) {
+			var add = e.target.closest('[data-rows]');
+			if (add) {
+				var names = Array.prototype.map.call(body.querySelectorAll('td:first-child input'), function (field) { return field.value.trim(); });
+				var added = null;
+				JSON.parse(add.getAttribute('data-rows')).forEach(function (values) {
+					// A cookie already on the list is not added again.
+					if (!values[0] || names.indexOf(values[0]) === -1) { added = addRow(values); }
+				});
+				if (added) { added.querySelector('input').focus(); }
+				syncList();
+			} else if (e.target.closest('.button-link-delete')) {
+				e.target.closest('tr').remove();
+				editor.querySelector('[data-rows]').focus();
+				syncList();
+			}
+		});
+
+		editor.hidden = false;
+		root.querySelector('.clrc-cookie-text').hidden = true;
+	}
+
 	/* ---------- banner preview ---------- */
 
 	var preview = document.getElementById('clrc-preview');

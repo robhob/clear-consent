@@ -352,6 +352,7 @@ class CLRC_Admin {
 			'general'    => __( 'General', 'clear-consent' ),
 			'blocking'   => __( 'Blocking', 'clear-consent' ),
 			'google'     => __( 'Google & integrations', 'clear-consent' ),
+			'cookies'    => __( 'Cookie list', 'clear-consent' ),
 			'records'    => __( 'Consent records', 'clear-consent' ),
 			'appearance' => __( 'Appearance', 'clear-consent' ),
 			'wording'    => __( 'Wording', 'clear-consent' ),
@@ -373,6 +374,7 @@ class CLRC_Admin {
 					self::section_general();
 					self::section_blocking();
 					self::section_google();
+					self::section_cookies();
 					self::section_records();
 					self::section_appearance();
 					self::section_wording();
@@ -466,11 +468,11 @@ class CLRC_Admin {
 		self::card_open( 'blocking', __( 'Blocking', 'clear-consent' ), __( 'Decide which scripts and embeds are held back until a visitor allows them.', 'clear-consent' ) );
 
 		self::field_open( __( 'Automatic blocking', 'clear-consent' ) );
-		self::toggle( 'auto_block', __( 'Block matching scripts until consent', 'clear-consent' ), __( 'Rewrites matching scripts so the browser will not run them until the visitor allows their category. Turn off only if you gate every script by hand.', 'clear-consent' ) );
+		self::toggle( 'auto_block', __( 'Block matching scripts and tracking pixels until consent', 'clear-consent' ), __( 'Rewrites matching scripts and tracking images so the browser will not load them until the visitor allows their category. The usual pixel addresses, such as Meta and LinkedIn, are built in. Turn off only if you gate every script by hand.', 'clear-consent' ) );
 		self::toggle( 'block_iframes', __( 'Block matching embeds until consent', 'clear-consent' ), __( 'Replaces matching iframes with a placeholder and a "Load content" button, so video and map providers set no cookies until the visitor agrees.', 'clear-consent' ) );
 		self::field_close();
 
-		$pattern_tip = __( 'One per line. A script is held back when its address, or its inline code, contains the text. Use a distinctive part of the address, for example "clarity.ms".', 'clear-consent' );
+		$pattern_tip = __( 'One per line. A script is held back when its address, or its inline code, contains the text; an image, when its address does. Use a distinctive part of the address, for example "clarity.ms".', 'clear-consent' );
 
 		self::field_open( __( 'Preferences patterns', 'clear-consent' ), $pattern_tip, 'patterns_preferences' );
 		self::textarea( 'patterns_preferences', 3, 'large-text code' );
@@ -513,6 +515,78 @@ class CLRC_Admin {
 		}
 		self::field_close();
 
+		self::card_close();
+	}
+
+	/**
+	 * The cookie list is one text field, a line per cookie. admin.js lays a
+	 * table over it; without JavaScript the text can be edited directly.
+	 */
+	private static function section_cookies(): void {
+		self::card_open( 'cookies', __( 'Cookie list', 'clear-consent' ), __( 'Tell visitors which cookies this site uses. The list appears under each category in the preferences dialog. It is information only: it does not block anything.', 'clear-consent' ) );
+
+		$columns = array(
+			'name'     => __( 'Name', 'clear-consent' ),
+			'category' => __( 'Category', 'clear-consent' ),
+			'provider' => __( 'Set by', 'clear-consent' ),
+			'purpose'  => __( 'Purpose', 'clear-consent' ),
+			'duration' => __( 'Lasts', 'clear-consent' ),
+		);
+		$presets = array(
+			__( 'Add Google Analytics', 'clear-consent' ) => array(
+				array( '_ga', 'statistics', 'Google', __( 'Tells visitors apart to count them.', 'clear-consent' ), __( '2 years', 'clear-consent' ) ),
+				array( '_ga_*', 'statistics', 'Google', __( 'Keeps track of the current visit.', 'clear-consent' ), __( '2 years', 'clear-consent' ) ),
+			),
+			__( 'Add Meta Pixel', 'clear-consent' ) => array(
+				array( '_fbp', 'marketing', 'Meta', __( 'Tells browsers apart to measure and target adverts.', 'clear-consent' ), __( '3 months', 'clear-consent' ) ),
+			),
+		);
+		?>
+		<div class="clrc-cookie-editor" hidden>
+			<div class="clrc-table-scroll">
+			<table class="widefat">
+				<thead><tr>
+					<?php foreach ( $columns as $label ) : ?>
+						<th scope="col"><?php echo esc_html( $label ); ?></th>
+					<?php endforeach; ?>
+					<th><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'clear-consent' ); ?></span></th>
+				</tr></thead>
+				<tbody></tbody>
+			</table>
+			</div>
+			<template>
+				<tr>
+					<?php foreach ( $columns as $key => $label ) : ?>
+						<td data-label="<?php echo esc_attr( $label ); ?>">
+						<?php if ( 'category' === $key ) : ?>
+							<select aria-label="<?php echo esc_attr( $label ); ?>">
+								<option value="necessary"><?php esc_html_e( 'Necessary', 'clear-consent' ); ?></option>
+								<option value="preferences"><?php esc_html_e( 'Preferences', 'clear-consent' ); ?></option>
+								<option value="statistics"><?php esc_html_e( 'Statistics', 'clear-consent' ); ?></option>
+								<option value="marketing"><?php esc_html_e( 'Marketing', 'clear-consent' ); ?></option>
+							</select>
+						<?php else : ?>
+							<input type="text" aria-label="<?php echo esc_attr( $label ); ?>">
+						<?php endif; ?>
+						</td>
+					<?php endforeach; ?>
+					<td><button type="button" class="button-link button-link-delete"><?php esc_html_e( 'Remove', 'clear-consent' ); ?></button></td>
+				</tr>
+			</template>
+			<p class="clrc-cookie-buttons">
+				<button type="button" class="button" data-rows="<?php echo esc_attr( wp_json_encode( array( array( '', 'statistics', '', '', '' ) ) ) ); ?>"><?php esc_html_e( 'Add a cookie', 'clear-consent' ); ?></button>
+				<?php foreach ( $presets as $label => $rows ) : ?>
+					<button type="button" class="button" data-rows="<?php echo esc_attr( wp_json_encode( $rows ) ); ?>"><?php echo esc_html( $label ); ?></button>
+				<?php endforeach; ?>
+			</p>
+		</div>
+		<div class="clrc-cookie-text">
+			<label for="<?php echo esc_attr( self::id( 'cookie_list' ) ); ?>"><?php esc_html_e( 'One cookie per line: name | category | set by | purpose | lasts', 'clear-consent' ); ?></label>
+			<?php self::textarea( 'cookie_list', 6, 'large-text code' ); ?>
+		</div>
+		<?php
+		self::hint( __( 'Put <code>[clear_consent_cookies]</code> in your privacy policy to show the same list there as a table.', 'clear-consent' ) );
+		self::hint( __( '<code>{days}</code> becomes the consent lifetime. Cookies in a category that is switched off are not shown. Check the lifetimes against each provider\'s own documentation.', 'clear-consent' ) );
 		self::card_close();
 	}
 
@@ -647,6 +721,20 @@ class CLRC_Admin {
 					'text_iframe'        => array( __( 'Blocked embed message', 'clear-consent' ), 'area' ),
 					'text_iframe_button' => array( __( 'Blocked embed button', 'clear-consent' ), 'text' ),
 					'text_float_label'   => array( __( 'Settings button label', 'clear-consent' ), 'text' ),
+				),
+			),
+			array(
+				'title'  => __( 'Small labels', 'clear-consent' ),
+				'tip'    => __( 'Short labels in the preferences dialog and in the cookie table. Change them if the site is not in English.', 'clear-consent' ),
+				'fields' => array(
+					'text_close'           => array( __( 'Close button', 'clear-consent' ), 'text' ),
+					'text_consent_id'      => array( __( 'Consent ID', 'clear-consent' ), 'text' ),
+					'text_cookies'         => array( __( 'Cookie list heading', 'clear-consent' ), 'text' ),
+					'text_cookie_name'     => array( __( 'Cookie table: name', 'clear-consent' ), 'text' ),
+					'text_cookie_category' => array( __( 'Cookie table: category', 'clear-consent' ), 'text' ),
+					'text_cookie_provider' => array( __( 'Cookie table: set by', 'clear-consent' ), 'text' ),
+					'text_cookie_purpose'  => array( __( 'Cookie table: purpose', 'clear-consent' ), 'text' ),
+					'text_cookie_duration' => array( __( 'Cookie table: lasts', 'clear-consent' ), 'text' ),
 				),
 			),
 		);

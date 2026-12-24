@@ -37,6 +37,14 @@ class CLRC_Settings {
 			'text_marketing_title',
 			'text_iframe_button',
 			'text_float_label',
+			'text_close',
+			'text_consent_id',
+			'text_cookies',
+			'text_cookie_name',
+			'text_cookie_category',
+			'text_cookie_provider',
+			'text_cookie_purpose',
+			'text_cookie_duration',
 		);
 	}
 
@@ -53,6 +61,7 @@ class CLRC_Settings {
 			'patterns_statistics',
 			'patterns_marketing',
 			'iframe_patterns',
+			'cookie_list',
 		);
 	}
 
@@ -162,6 +171,17 @@ class CLRC_Settings {
 			'text_iframe'            => __( 'This content is hosted by a third party and may set cookies.', 'clear-consent' ),
 			'text_iframe_button'     => __( 'Load content', 'clear-consent' ),
 			'text_float_label'       => __( 'Cookie settings', 'clear-consent' ),
+			'text_close'             => __( 'Close', 'clear-consent' ),
+			'text_consent_id'        => __( 'Consent ID', 'clear-consent' ),
+			'text_cookies'           => __( 'Cookies used', 'clear-consent' ),
+			'text_cookie_name'       => __( 'Name', 'clear-consent' ),
+			'text_cookie_category'   => __( 'Category', 'clear-consent' ),
+			'text_cookie_provider'   => __( 'Set by', 'clear-consent' ),
+			'text_cookie_purpose'    => __( 'Purpose', 'clear-consent' ),
+			'text_cookie_duration'   => __( 'Lasts', 'clear-consent' ),
+
+			// One cookie per line: name | category | set by | purpose | lasts.
+			'cookie_list'            => __( 'clrc_consent | necessary | This site | Remembers your cookie choices. | {days} days', 'clear-consent' ),
 		);
 	}
 
@@ -197,6 +217,56 @@ class CLRC_Settings {
 	public static function patterns( string $key ): array {
 		$lines = preg_split( '/\r\n|\r|\n/', (string) self::get( $key ) );
 		return array_values( array_filter( array_map( 'trim', $lines ), 'strlen' ) );
+	}
+
+	/**
+	 * The cookies to tell visitors about, in the categories this site offers.
+	 *
+	 * @return array<int, array{name: string, category: string, provider: string, purpose: string, duration: string}>
+	 */
+	public static function cookies(): array {
+		$offered = array_merge( array( 'necessary' ), self::categories() );
+		$out     = array();
+		foreach ( self::parse_cookies( (string) self::get( 'cookie_list' ) ) as $cookie ) {
+			if ( in_array( $cookie['category'], $offered, true ) ) {
+				$cookie['duration'] = str_replace( '{days}', (string) self::get( 'cookie_days' ), $cookie['duration'] );
+				$out[]              = $cookie;
+			}
+		}
+		return $out;
+	}
+
+	/** Read the cookie list, one cookie per line. Lines without a name are skipped. */
+	public static function parse_cookies( string $list ): array {
+		$out = array();
+		foreach ( (array) preg_split( '/\r\n|\r|\n/', $list ) as $line ) {
+			$parts = array_pad( array_map( 'trim', explode( '|', $line, 5 ) ), 5, '' );
+			if ( '' === $parts[0] ) {
+				continue;
+			}
+			$category = strtolower( $parts[1] );
+			$out[]    = array(
+				'name'     => $parts[0],
+				// Never list a cookie as necessary by mistake.
+				'category' => 'necessary' === $category || in_array( $category, self::CATEGORIES, true ) ? $category : 'marketing',
+				'provider' => $parts[2],
+				'purpose'  => $parts[3],
+				'duration' => str_replace( '|', '/', $parts[4] ),
+			);
+			if ( count( $out ) >= 200 ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/** The cookie list as it is stored, one tidy line per cookie. */
+	private static function format_cookies( string $list ): string {
+		$lines = array();
+		foreach ( self::parse_cookies( $list ) as $cookie ) {
+			$lines[] = implode( ' | ', $cookie );
+		}
+		return implode( "\n", $lines );
 	}
 
 	public static function policy_url(): string {
@@ -268,7 +338,7 @@ class CLRC_Settings {
 				if ( '' === $value && 0 === strpos( $key, 'text_' ) ) {
 					$value = $defaults[ $key ];
 				}
-				$out[ $key ] = $value;
+				$out[ $key ] = 'cookie_list' === $key ? self::format_cookies( $value ) : $value;
 			}
 		}
 		foreach ( array( 'color_bg', 'color_text', 'color_primary', 'color_primary_text' ) as $key ) {

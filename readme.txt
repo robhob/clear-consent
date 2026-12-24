@@ -1,8 +1,8 @@
 === Clear Consent ===
 Requires at least: 6.3
-Tested up to: 6.8
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind.
@@ -46,6 +46,14 @@ support does not change that.
    to the matching pattern list.
 5. Clear any page cache or CDN after changing settings.
 
+== Cookie list ==
+
+Settings > Clear Consent > Cookie list holds the cookies the site uses: name,
+category, who sets it, purpose and how long it lasts. Visitors see it under
+each category in the preferences dialog, and the shortcode
+`[clear_consent_cookies]` shows it as a table in a privacy policy. The list is
+information only. Blocking is controlled by the patterns.
+
 == Copying settings to another site ==
 
 Settings > Clear Consent > Export & import downloads the settings as a file
@@ -70,6 +78,8 @@ git archive --prefix=clear-consent/ -o clear-consent.zip HEAD
 Scripts whose src or inline code contains a listed pattern are output as
 `<script type="text/plain" data-consent="CATEGORY">` and re-created in the
 browser after consent. Matching iframes lose their src and show a placeholder.
+Images whose address matches a pattern, or a built-in list of tracking pixels,
+lose their src until consent.
 
 Manual gating:  `<script type="text/plain" data-consent="statistics">...</script>`
 Exempt a script: add the attribute `data-cc-ignore`.
@@ -85,6 +95,7 @@ anything. Inside GTM, use each tag's consent settings, or the custom event
 
 `[clear_consent_settings label="Cookie settings"]`  link that reopens the dialog
 `[clear_consent_id]`                                the visitor's consent ID
+`[clear_consent_cookies]`                           the cookie list as a table
 
 Any link to `#cookie-settings` also opens the dialog.
 
@@ -123,6 +134,14 @@ client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
 firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
+
+= 1.4.0 =
+* Tracking pixels placed in the page as images are held back until consent.
+  Common pixel addresses (Meta, LinkedIn, X, Pinterest, Reddit and others)
+  are built in, including inside <noscript>.
+* New cookie list, shown to visitors under each category and as a table with
+  the [clear_consent_cookies] shortcode.
+* The Close, Consent ID and cookie table labels can be changed.
 
 = 1.3.0 =
 * Settings can be exported to a file and imported on another site.
@@ -172,8 +191,9 @@ firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Known limits ==
 
-* Tracking pixels placed directly in the page as images (<img>) are not
-  blocked. Remove them, or load them from a gated script.
+* Image tracking pixels are blocked by address. One from a service that is
+  not listed needs its address added to a pattern list. Pixels loaded from
+  CSS, or by a lazy-load plugin that uses data-src, are not blocked.
 * Scripts that other scripts inject at run time are only blocked if the
   script that injects them is blocked.
 * Optimisation plugins that combine or delay JavaScript can hide a tracker
@@ -185,5 +205,5 @@ firewall rate limit on /wp-json/clear-consent/ for busy sites.
 * Inline module scripts are released in order but may finish out of order,
   as modules always run asynchronously.
 * Multisite is handled per site but has not been tested on a network.
-* The plugin does not write your cookie policy. List the cookies each
-  category sets in your privacy policy.
+* The plugin does not scan the site for cookies or write your policy. Fill in
+  the cookie list yourself and keep it up to date.

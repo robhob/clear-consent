@@ -78,6 +78,29 @@ check( 'a response that is not a page is untouched', '{"a":"gtag("}' === CLRC_Bl
 // No-JavaScript pixels.
 outputs( 'noscript pixel is removed', 'a<noscript><img src="https://www.facebook.com/tr?id=1"></noscript>b', 'ab' );
 
+// Image pixels.
+outputs( 'image pixel', '<img height="1" src="https://www.facebook.com/tr?id=1&amp;ev=PageView" alt="">', '<img data-consent="marketing" data-cc-src="https://www.facebook.com/tr?id=1&amp;ev=PageView" height="1"  alt="">' );
+foreach ( array(
+	'marketing'  => array( 'https://px.ads.linkedin.com/collect/?pid=1', 'https://ct.pinterest.com/v3/?tid=1', 'https://alb.reddit.com/snoo.gif', 'https://t.co/i/adsct?x=1', 'https://bat.bing.com/action/0?ti=1', '//ad.doubleclick.net/x' ),
+	'statistics' => array( 'https://www.google-analytics.com/collect?v=1', 'https://stats.test/matomo.php?idsite=1' ),
+) as $cat => $urls ) {
+	foreach ( $urls as $url ) {
+		$out = page( "<IMG src='$url'/>" );
+		check( "pixel $url", false !== strpos( $out, "data-consent=\"$cat\"" ) && false === strpos( $out, ' src=' ), $out );
+		$out = page( "a<noscript><img src=\"$url\"></noscript>b" );
+		check( "noscript pixel $url", 'ab' === $out, $out );
+	}
+}
+$out = page( '<img src=https://www.facebook.com/tr?id=1 srcset="https://www.facebook.com/tr?id=1 2x">' );
+check( 'pixel loses its srcset too', false === strpos( $out, 'srcset' ) && false === strpos( $out, ' src=' ), $out );
+$out = page( '<img data-consent="statistics" src="https://a.test/p.gif">' );
+check( 'image marked by hand', false !== strpos( $out, 'data-consent="statistics" data-cc-src="https://a.test/p.gif"' ), $out );
+untouched( 'ordinary image', '<img src="/logo.png" srcset="/logo2.png 2x" alt="a > b">' );
+untouched( 'image built into the page', '<img src="data:image/gif;base64,facebook.com/tr?">' );
+untouched( 'image with data-cc-ignore', '<img data-cc-ignore src="https://www.facebook.com/tr?id=1">' );
+untouched( 'image that only mentions a tracker', '<img src="/a.png" alt="facebook.com/tr?">' );
+untouched( 'image in a JavaScript string', '<script>var a="<img src=\'https://px.ads.linkedin.com/collect/\'>";</script>' );
+
 // Embeds.
 $out = page( "<iframe width=\"1\" src=\"$video\" title=\"a\"></iframe>" );
 check( 'embed loses its address', false === strpos( $out, ' src=' ) && false !== strpos( $out, "data-cc-src=\"$video\"" ) && false !== strpos( $out, 'title="a"' ), $out );
@@ -104,13 +127,14 @@ $out = page( '<img src="data:' . str_repeat( 'A', 3000000 ) . "\"><script src=$g
 check( 'after a 3 MB data image', false !== strpos( $out, 'text/plain' ) );
 
 // Running twice changes nothing more.
-$once = page( "<script src=\"$ga\"></script><iframe src=\"$video\"></iframe>" );
+$once = page( "<script src=\"$ga\"></script><iframe src=\"$video\"></iframe><img src=\"https://www.facebook.com/tr?id=1\">" );
 untouched( 'already processed page', $once );
 
 // Settings.
 settings( array( 'cat_statistics' => 0 ) );
 gated( 'category that is not offered', "<script src=\"$ga\"></script>" );
 settings( array( 'auto_block' => 0 ) );
+untouched( 'pixels when blocking is off', '<img src="https://www.facebook.com/tr?id=1">' );
 untouched( 'scripts when script blocking is off', "<script src=\"$ga\"></script>" );
 settings( array( 'block_iframes' => 0 ) );
 untouched( 'embeds when embed blocking is off', "<iframe src=\"$video\"></iframe>" );
