@@ -359,6 +359,32 @@
 		return el('button', { type: 'button', 'class': 'clrc-btn ' + cls, onclick: handler }, [label]);
 	}
 
+	// Cookie with a bite taken out, drawn in the banner's text colour.
+	function cookieIcon() {
+		var NS = 'http://www.w3.org/2000/svg';
+		var svg = document.createElementNS(NS, 'svg');
+		svg.setAttribute('viewBox', '0 0 24 24');
+		svg.setAttribute('class', 'clrc-float-icon');
+		svg.setAttribute('aria-hidden', 'true');
+		svg.setAttribute('focusable', 'false');
+		var outline = document.createElementNS(NS, 'path');
+		outline.setAttribute('d', 'M12 3a9 9 0 1 0 9 9 4 4 0 0 1-4.5-4.5A4 4 0 0 1 12 3z');
+		outline.setAttribute('fill', 'none');
+		outline.setAttribute('stroke', 'currentColor');
+		outline.setAttribute('stroke-width', '2');
+		outline.setAttribute('stroke-linejoin', 'round');
+		svg.appendChild(outline);
+		[[8.5, 10], [9, 15.5], [14.5, 15], [12.5, 11.5]].forEach(function (p) {
+			var chip = document.createElementNS(NS, 'circle');
+			chip.setAttribute('cx', p[0]);
+			chip.setAttribute('cy', p[1]);
+			chip.setAttribute('r', '1.2');
+			chip.setAttribute('fill', 'currentColor');
+			svg.appendChild(chip);
+		});
+		return svg;
+	}
+
 	function build() {
 		var t = cfg.text;
 		var policy = cfg.policyUrl ? el('a', { href: cfg.policyUrl, 'class': 'clrc-link' }, [t.policyLabel]) : null;
@@ -437,14 +463,14 @@
 		ui.overlay.addEventListener('mousedown', function (e) { if (e.target === ui.overlay) { closeModal(); } });
 		ui.overlay.addEventListener('keydown', trapFocus);
 
+		var iconFloat = cfg.floatStyle !== 'text';
 		ui.float = el('button', {
 			type: 'button',
-			'class': 'clrc-float',
+			'class': 'clrc-float' + (iconFloat ? ' clrc-float-compact' : ''),
 			'aria-label': t.floatLabel,
-			title: t.floatLabel,
 			hidden: true,
 			onclick: openModal
-		}, [t.floatLabel]);
+		}, iconFloat ? [cookieIcon(), el('span', { 'class': 'clrc-float-label' }, [t.floatLabel])] : [t.floatLabel]);
 
 		ui.root = el('div', { 'class': 'clrc-root', id: 'clrc-root' }, [ui.banner, ui.overlay, ui.float]);
 		applyColors(ui.root);

@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
@@ -91,6 +91,11 @@ client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
 firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
+
+= 1.2.2 =
+* The "Cookie settings" button is now a small cookie icon that shows its
+  label on hover and keyboard focus. Settings > Appearance > Button style
+  switches back to text.
 
 = 1.2.1 =
 * Blocker reads the page tag by tag: very large inline scripts no longer

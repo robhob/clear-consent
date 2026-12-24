@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Clear Consent
  * Description:       Lightweight cookie consent for GDPR and POPIA: opt-in banner, script and embed blocking, Google Consent Mode v2, WP Consent API support and a consent log.
- * Version:           1.2.1
+ * Version:           1.2.2
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CLRC_VERSION', '1.2.1' );
+define( 'CLRC_VERSION', '1.2.2' );
 define( 'CLRC_FILE', __FILE__ );
 define( 'CLRC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CLRC_URL', plugin_dir_url( __FILE__ ) );

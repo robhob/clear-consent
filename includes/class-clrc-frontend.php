@@ -112,6 +112,7 @@ class CLRC_Frontend {
 			'policyUrl'   => CLRC_Settings::policy_url(),
 			'position'    => $s['position'],
 			'showFloat'   => (bool) $s['show_float'],
+			'floatStyle'  => $s['float_style'],
 			'colors'      => array(
 				'bg'          => $s['color_bg'],
 				'text'        => $s['color_text'],

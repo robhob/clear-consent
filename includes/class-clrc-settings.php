@@ -72,6 +72,7 @@ class CLRC_Settings {
 			'cat_statistics'       => 1,
 			'cat_marketing'        => 1,
 			'show_float'           => 1,
+			'float_style'          => 'icon',
 			'position'             => 'bar',
 			'color_bg'             => '#ffffff',
 			'color_text'           => '#1d2327',
@@ -262,6 +263,9 @@ class CLRC_Settings {
 		}
 		if ( array_key_exists( 'position', $input ) ) {
 			$out['position'] = in_array( $input['position'], array( 'bar', 'box-left', 'box-right' ), true ) ? $input['position'] : 'bar';
+		}
+		if ( array_key_exists( 'float_style', $input ) ) {
+			$out['float_style'] = 'text' === $input['float_style'] ? 'text' : 'icon';
 		}
 		// The settings form never carries the policy version; it only changes
 		// through the "ask everyone again" action.

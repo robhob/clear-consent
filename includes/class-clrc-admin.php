@@ -483,7 +483,19 @@ class CLRC_Admin {
 
 		self::field_open( __( 'Settings button', 'clear-consent' ) );
 		self::toggle( 'show_float', __( 'Show a "Cookie settings" button after a choice is made', 'clear-consent' ), __( 'Visitors must be able to change their mind at any time. This adds a small button in the bottom-left corner that reopens the choices.', 'clear-consent' ) );
-		self::hint( __( 'If you turn this off, put the shortcode <code>[clear_consent_settings]</code> in the footer instead.', 'clear-consent' ) );
+		self::field_close();
+
+		self::field_open( __( 'Button style', 'clear-consent' ), __( 'The icon is a small round cookie that covers less of the page. Its label appears on hover and keyboard focus, and screen readers always read it. With the icon, a text link in the footer as well is good practice.', 'clear-consent' ), 'float_style' );
+		$styles = array(
+			'icon' => __( 'Cookie icon', 'clear-consent' ),
+			'text' => __( 'Text button', 'clear-consent' ),
+		);
+		echo '<select id="' . esc_attr( self::id( 'float_style' ) ) . '" name="' . esc_attr( self::name( 'float_style' ) ) . '">';
+		foreach ( $styles as $value => $label ) {
+			printf( '<option value="%s" %s>%s</option>', esc_attr( $value ), selected( $s['float_style'], $value, false ), esc_html( $label ) );
+		}
+		echo '</select>';
+		self::hint( __( 'Put the shortcode <code>[clear_consent_settings]</code> in the footer for a text link. If you turn the button off, that link is required.', 'clear-consent' ) );
 		self::field_close();
 
 		self::card_close();
