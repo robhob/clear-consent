@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for GDPR and POPIA. Not suitable for sites that
@@ -92,6 +92,17 @@ firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
 
+= 1.2.1 =
+* Blocker reads the page tag by tag: very large inline scripts no longer
+  switch blocking off, and holding back embed code stored inside a script
+  or attribute no longer breaks its quotes.
+* Older JavaScript types such as application/x-javascript are now blocked.
+* Trackers hidden by an unclosed script in a comment, or by a line break in
+  the address, are now blocked.
+* Log: malformed requests are refused and no longer raise the "could not be
+  saved" warning.
+* WordPress.org can no longer offer an unrelated plugin as an update.
+
 = 1.2.0 =
 * Settings screen redesigned: sections, switches, a live banner preview and a
   help tooltip beside every option.
@@ -119,6 +130,8 @@ firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Known limits ==
 
+* Tracking pixels placed directly in the page as images (<img>) are not
+  blocked. Remove them, or load them from a gated script.
 * Scripts that other scripts inject at run time are only blocked if the
   script that injects them is blocked.
 * Optimisation plugins that combine or delay JavaScript can hide a tracker

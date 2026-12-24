@@ -21,12 +21,39 @@ class CLRC_Blocker {
 	/** Patterns that Google's own tags match; exempt in advanced consent mode. */
 	const GOOGLE_NEEDLES = array( 'googletagmanager', 'google-analytics', 'gtag(', 'googleanalyticsobject', 'googleadservices' );
 
+	/** Every type a browser runs as classic JavaScript (WHATWG MIME Sniffing), plus modules. */
+	const SCRIPT_TYPES = array(
+		'module',
+		'application/ecmascript',
+		'application/javascript',
+		'application/x-ecmascript',
+		'application/x-javascript',
+		'text/ecmascript',
+		'text/javascript',
+		'text/javascript1.0',
+		'text/javascript1.1',
+		'text/javascript1.2',
+		'text/javascript1.3',
+		'text/javascript1.4',
+		'text/javascript1.5',
+		'text/jscript',
+		'text/livescript',
+		'text/x-ecmascript',
+		'text/x-javascript',
+	);
+
+	/** Elements whose content is plain text to a browser, never markup. */
+	const RAW_TEXT = array( 'style', 'textarea', 'title', 'xmp' );
+
 	/**
-	 * Attribute list of a tag: anything up to the closing ">", where a ">"
-	 * inside a quoted value does not end the tag. Possessive, so it cannot
-	 * backtrack on long attribute strings.
+	 * One attribute, read the way browsers read it: quotes only group a value
+	 * straight after "=". Captures the name, then the value as double-quoted,
+	 * single-quoted or unquoted. Possessive, so it cannot backtrack.
 	 */
-	const ATTRS = '((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)';
+	const ATTR = '(=[^\s/>=]*+|[^\s/>=]++)(?:\s*+=\s*+(?:"([^"]*+)"|\'([^\']*+)\'|([^\s>"\'][^\s>]*+))?+)?+';
+
+	/** A whole start tag at the current position: name, then attribute list. */
+	const TAG = '~\G<([a-z][^\s/>]*+)((?:[\s/]++|(?:=[^\s/>=]*+|[^\s/>=]++)(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>"\'][^\s>]*+)?+)?+)*+)>~i';
 
 	/** @var array<string,string[]>|null */
 	private static $patterns = null;
@@ -55,25 +82,153 @@ class CLRC_Blocker {
 			return $html;
 		}
 
-		if ( CLRC_Settings::get( 'auto_block' ) ) {
-			$out = preg_replace_callback( '#<script\b' . self::ATTRS . '>(.*?)</script\s*>#is', array( __CLASS__, 'rewrite_script' ), $html );
-			if ( is_string( $out ) ) {
-				$html = $out;
+		return self::scan( $html, (bool) CLRC_Settings::get( 'auto_block' ), (bool) CLRC_Settings::get( 'block_iframes' ) );
+	}
+
+	/**
+	 * Walk the markup tag by tag and rewrite the start tags that need it.
+	 * Text inside attribute values, scripts, styles and form fields is never
+	 * mistaken for a tag; see gate_embedded() for embed code stored there.
+	 * Each step matches a single tag, so the size of the
+	 * page or of an inline script does not matter.
+	 */
+	private static function scan( string $html, bool $scripts, bool $iframes ): string {
+		$lower = strtolower( $html );
+		$out   = '';
+		$done  = 0; // Everything before this offset is already in $out.
+		$pos   = 0;
+
+		while ( false !== ( $pos = strpos( $html, '<', $pos ) ) ) {
+			if ( 0 === substr_compare( $html, '<!--', $pos, 4 ) ) {
+				$end = self::comment_end( $html, $pos );
+				if ( null === $end ) {
+					$pos += 4;
+					continue;
+				}
+				// Inert for now, but some optimisers reveal commented markup
+				// later, so complete tags inside are gated as well.
+				$inner = substr( $html, $pos + 4, $end - $pos - 4 );
+				$out  .= substr( $html, $done, $pos + 4 - $done ) . self::scan( $inner, $scripts, $iframes );
+				$done  = $end;
+				$pos   = $end;
+				continue;
 			}
-			$out = preg_replace_callback( '#<noscript\b' . self::ATTRS . '>(.*?)</noscript\s*>#is', array( __CLASS__, 'rewrite_noscript' ), $html );
-			if ( is_string( $out ) ) {
-				$html = $out;
+
+			if ( ! preg_match( self::TAG, $html, $m, 0, $pos ) ) {
+				++$pos;
+				continue;
 			}
+			$name  = strtolower( $m[1] );
+			$start = $pos;
+			$after = $pos + strlen( $m[0] );
+			$pos   = $after;
+
+			if ( 'iframe' === $name ) {
+				if ( $iframes ) {
+					$out .= substr( $html, $done, $start - $done ) . self::rewrite_iframe( $m[0], $m[2] );
+					$done = $after;
+				}
+				continue;
+			}
+
+			if ( $iframes && false !== stripos( $m[2], '<iframe' ) ) {
+				$out .= substr( $html, $done, $start - $done ) . self::gate_embedded( $m[0] );
+				$done = $after;
+			}
+
+			$raw = in_array( $name, self::RAW_TEXT, true );
+			if ( ! $raw && 'script' !== $name && 'noscript' !== $name ) {
+				continue;
+			}
+			if ( $raw && '/' === substr( $m[2], -1 ) ) {
+				continue; // Self-closed, as in an inline SVG.
+			}
+			$close = self::close_tag( $lower, $name, $after );
+			if ( null === $close ) {
+				continue;
+			}
+
+			if ( 'script' === $name ) {
+				$body = substr( $html, $after, $close - $after );
+				if ( $scripts && $done <= $start ) {
+					$out .= substr( $html, $done, $start - $done ) . self::rewrite_script( $m[0], $m[2], $body );
+					$done = $after;
+				}
+				if ( $iframes && false !== stripos( $body, '<iframe' ) ) {
+					$out .= substr( $html, $done, $after - $done ) . self::gate_embedded( $body );
+					$done = $close;
+				}
+			} elseif ( 'noscript' === $name ) {
+				$body = substr( $html, $after, $close - $after );
+				$gt   = strpos( $html, '>', $close );
+				if ( $scripts && $done <= $start && false !== $gt && '' !== self::match_category( $body ) ) {
+					// Drop no-JavaScript tracking pixels; they cannot ask for consent.
+					$out .= substr( $html, $done, $start - $done );
+					$done = $gt + 1;
+					$pos  = $done;
+					continue;
+				}
+				$out .= substr( $html, $done, $after - $done ) . self::scan( $body, $scripts, $iframes );
+				$done = $close;
+			}
+			$pos = $close;
 		}
 
-		if ( CLRC_Settings::get( 'block_iframes' ) ) {
-			$out = preg_replace_callback( '#<iframe\b' . self::ATTRS . '>#i', array( __CLASS__, 'rewrite_iframe' ), $html );
-			if ( is_string( $out ) ) {
-				$html = $out;
+		return $out . substr( $html, $done );
+	}
+
+	/**
+	 * Gate embed code held as text inside a script or an attribute value, for
+	 * page code to insert later. Only the attribute name changes and no quotes
+	 * are added, so the surrounding string or attribute stays intact.
+	 */
+	private static function gate_embedded( string $text ): string {
+		$out = preg_replace_callback(
+			'~(<iframe\s(?:[^<>]*?\s)??)src(\s*=\s*["\']?)([^"\'\s<>]+)~i',
+			static function ( array $m ) {
+				if ( false !== stripos( $m[1], 'data-cc-ignore' ) || ! self::is_blocked_embed( html_entity_decode( $m[3], ENT_QUOTES | ENT_HTML5 ) ) ) {
+					return $m[0];
+				}
+				return $m[1] . 'data-consent=marketing data-cc-src' . $m[2] . $m[3];
+			},
+			$text
+		);
+		return is_string( $out ) ? $out : $text;
+	}
+
+	private static function is_blocked_embed( string $src ): bool {
+		foreach ( CLRC_Settings::patterns( 'iframe_patterns' ) as $needle ) {
+			if ( false !== stripos( $src, $needle ) ) {
+				return true;
 			}
 		}
+		return false;
+	}
 
-		return $html;
+	/** Offset of the "-->" (or "--!>") that ends the comment at $pos, or null. */
+	private static function comment_end( string $html, int $pos ): ?int {
+		// "<!-->" and "<!--->" are complete, empty comments.
+		if ( preg_match( '~\G<!--(?=-?>)~', $html, $m, 0, $pos ) ) {
+			return $pos + 4;
+		}
+		$ends = array_filter(
+			array( strpos( $html, '-->', $pos + 4 ), strpos( $html, '--!>', $pos + 4 ) ),
+			'is_int'
+		);
+		return $ends ? min( $ends ) : null;
+	}
+
+	/** Offset of the next closing tag for $name in lower-cased markup, or null. */
+	private static function close_tag( string $lower, string $name, int $pos ): ?int {
+		$needle = '</' . $name;
+		while ( false !== ( $pos = strpos( $lower, $needle, $pos ) ) ) {
+			$next = $lower[ $pos + strlen( $needle ) ] ?? '';
+			if ( '' !== $next && false !== strpos( " \t\n\r\f/>", $next ) ) {
+				return $pos;
+			}
+			$pos += strlen( $needle );
+		}
+		return null;
 	}
 
 	/** Patterns for every category, whether or not it is offered to visitors. */
@@ -127,7 +282,7 @@ class CLRC_Blocker {
 	 */
 	private static function parse_attrs( string $attrs ): array {
 		$out = array();
-		if ( preg_match_all( '#([^\s"\'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+)))?#', $attrs, $matches, PREG_SET_ORDER ) ) {
+		if ( preg_match_all( '~' . self::ATTR . '~', $attrs, $matches, PREG_SET_ORDER ) ) {
 			foreach ( $matches as $m ) {
 				$name = strtolower( $m[1] );
 				if ( isset( $out[ $name ] ) ) {
@@ -153,7 +308,7 @@ class CLRC_Blocker {
 	 */
 	private static function strip_attr( string $attrs, string $name ): string {
 		$out = preg_replace_callback(
-			'#([^\s"\'=<>/]+)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'>]+))?#',
+			'~' . self::ATTR . '~',
 			static function ( array $m ) use ( $name ) {
 				return strtolower( $m[1] ) === $name ? '' : $m[0];
 			},
@@ -162,13 +317,18 @@ class CLRC_Blocker {
 		return is_string( $out ) ? $out : $attrs;
 	}
 
+	/** An address as the browser will request it: tabs and line breaks are ignored. */
+	private static function clean_url( string $url ): string {
+		return trim( str_replace( array( "\t", "\n", "\r" ), '', $url ) );
+	}
+
 	private static function valid_category( string $cat ): string {
 		$cat = strtolower( trim( $cat ) );
 		return in_array( $cat, CLRC_Settings::CATEGORIES, true ) ? $cat : '';
 	}
 
-	public static function rewrite_script( array $m ): string {
-		list( $full, $attrs, $body ) = $m;
+	/** The start tag to output for a script: gated, or unchanged. */
+	private static function rewrite_script( string $full, string $attrs, string $body ): string {
 		$map = self::parse_attrs( $attrs );
 
 		if ( isset( $map['data-cc-ignore'] ) ) {
@@ -181,7 +341,7 @@ class CLRC_Blocker {
 		// Only real JavaScript; leave JSON-LD, templates, import maps and
 		// scripts that are already inert (type="text/plain").
 		$type = isset( $map['type'] ) ? strtolower( trim( $map['type'] ) ) : '';
-		if ( '' !== $type && ! in_array( $type, array( 'text/javascript', 'application/javascript', 'module' ), true ) ) {
+		if ( '' !== $type && ! in_array( $type, self::SCRIPT_TYPES, true ) ) {
 			return $full;
 		}
 
@@ -189,7 +349,7 @@ class CLRC_Blocker {
 		// not proof that it is gated.
 		$cat = isset( $map['data-consent'] ) ? self::valid_category( $map['data-consent'] ) : '';
 		if ( '' === $cat ) {
-			$src = $map['src'] ?? '';
+			$src = self::clean_url( $map['src'] ?? '' );
 			$cat = self::match_category( '' !== $src ? $src : $body );
 		}
 		if ( '' === $cat ) {
@@ -204,37 +364,23 @@ class CLRC_Blocker {
 			$extra .= ' data-cc-type="module"';
 		}
 		$attrs = rtrim( $attrs );
-		return '<script' . $extra . ( '' === $attrs ? '' : ' ' . ltrim( $attrs ) ) . '>' . $body . '</script>';
+		return '<script' . $extra . ( '' === $attrs ? '' : ' ' . ltrim( $attrs ) ) . '>';
 	}
 
-	/** Drop no-JavaScript tracking pixels; they cannot ask for consent. */
-	public static function rewrite_noscript( array $m ): string {
-		return '' === self::match_category( $m[2] ) ? $m[0] : '';
-	}
-
-	public static function rewrite_iframe( array $m ): string {
-		list( $full, $attrs ) = $m;
+	/** The start tag to output for an iframe: gated, or unchanged. */
+	private static function rewrite_iframe( string $full, string $attrs ): string {
 		$map = self::parse_attrs( $attrs );
 
 		if ( isset( $map['data-cc-ignore'] ) ) {
 			return $full;
 		}
-		$src = $map['src'] ?? '';
+		$src = self::clean_url( $map['src'] ?? '' );
 		if ( '' === $src ) {
 			// No live address: nothing loads, so nothing to block.
 			return $full;
 		}
 
-		$matched = isset( $map['data-consent'] );
-		if ( ! $matched ) {
-			foreach ( CLRC_Settings::patterns( 'iframe_patterns' ) as $needle ) {
-				if ( false !== stripos( $src, $needle ) ) {
-					$matched = true;
-					break;
-				}
-			}
-		}
-		if ( ! $matched ) {
+		if ( ! isset( $map['data-consent'] ) && ! self::is_blocked_embed( $src ) ) {
 			return $full;
 		}
 

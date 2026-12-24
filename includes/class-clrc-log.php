@@ -104,7 +104,7 @@ class CLRC_Log {
 
 		$id     = isset( $data['id'] ) ? strtolower( (string) $data['id'] ) : '';
 		$action = isset( $data['action'] ) ? (string) $data['action'] : '';
-		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id )
+		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $id )
 			|| ! in_array( $action, array( 'accept_all', 'reject_all', 'custom' ), true )
 			|| ! isset( $data['c'] ) || ! is_array( $data['c'] ) ) {
 			return new WP_Error( 'clrc_bad_request', 'Invalid consent record.', array( 'status' => 400 ) );
@@ -164,7 +164,9 @@ class CLRC_Log {
 
 		$url = isset( $data['url'] ) && is_string( $data['url'] ) ? $data['url'] : '';
 		$url = '/' . ltrim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
-		$url = substr( sanitize_text_field( $url ), 0, 255 );
+		// Plain ASCII, as browsers send paths, so the database can always store it.
+		$url = (string) preg_replace( '/[^\x20-\x7E]/', '', sanitize_text_field( $url ) );
+		$url = substr( $url, 0, 255 );
 
 		$inserted = $wpdb->insert(
 			$table,
@@ -227,7 +229,7 @@ class CLRC_Log {
 	public static function delete_by_consent_id( string $consent_id ): int {
 		global $wpdb;
 		$consent_id = strtolower( trim( $consent_id ) );
-		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $consent_id ) ) {
+		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $consent_id ) ) {
 			return 0;
 		}
 		$deleted = $wpdb->delete( self::table(), array( 'consent_id' => $consent_id ), array( '%s' ) );
