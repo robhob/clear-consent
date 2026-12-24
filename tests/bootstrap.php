@@ -37,6 +37,8 @@ function get_option( $key, $default = false ) { return $GLOBALS['clrc_options'][
 function update_option( $key, $value ) { $GLOBALS['clrc_options'][ $key ] = $value; return true; }
 function get_transient( $key ) { return $GLOBALS['clrc_transients'][ $key ] ?? false; }
 function set_transient( $key, $value ) { $GLOBALS['clrc_transients'][ $key ] = $value; return true; }
+function delete_site_transient( $key ) { unset( $GLOBALS['clrc_transients'][ $key ] ); return true; }
+function current_user_can( $capability ) { return in_array( $capability, $GLOBALS['clrc_can'] ?? array(), true ); }
 function sanitize_textarea_field( $text ) { return trim( strip_tags( $text ) ); }
 function sanitize_text_field( $text ) { return trim( preg_replace( array( '/%[a-f0-9]{2}/i', '/[\r\n\t ]+/' ), array( '', ' ' ), strip_tags( $text ) ) ); }
 function sanitize_hex_color( $color ) { return preg_match( '/^#([a-f0-9]{3}){1,2}$/iD', $color ) ? $color : null; }

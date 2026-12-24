@@ -27,7 +27,7 @@ Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind. No 
 4. Under Cookie list, add the cookies the site uses. There are buttons for Google Analytics and Meta Pixel.
 5. In a private window, check that no analytics or marketing requests are made before you choose. Add anything that slips through to the matching pattern list.
 
-Needs WordPress 6.3 and PHP 7.4 or later. New versions then appear on the Plugins screen like any other update. A new release can take a few hours to show.
+Needs WordPress 6.3 and PHP 7.4 or later. New versions then appear on the Plugins screen like any other update. A new release can take a few hours to show; Dashboard > Updates > Check again looks straight away.
 
 Use the zip from the release, not GitHub's "Download ZIP" button: its folder name is different and updates would not work properly.
 

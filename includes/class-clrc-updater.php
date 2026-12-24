@@ -21,8 +21,23 @@ class CLRC_Updater {
 	public static function init(): void {
 		add_filter( 'update_plugins_github.com', array( __CLASS__, 'check' ), 10, 3 );
 		add_filter( 'plugins_api', array( __CLASS__, 'details' ), 10, 3 );
-		// "Check again" on the Updates screen clears this, so look afresh too.
+		// When WordPress forgets what it knows about updates, look afresh too.
 		add_action( 'delete_site_transient_update_plugins', array( __CLASS__, 'forget' ) );
+		// Before WordPress's own check on the Updates screen, which runs at 10.
+		add_action( 'load-update-core.php', array( __CLASS__, 'check_again' ), 5 );
+	}
+
+	/**
+	 * "Check again" on the Updates screen: ask GitHub now, not when the saved
+	 * answer runs out. WordPress skips plugins it checked in the last minute,
+	 * so its own answer is cleared as well.
+	 */
+	public static function check_again(): void {
+		if ( empty( $_GET['force-check'] ) || ! current_user_can( 'update_plugins' ) ) {
+			return;
+		}
+		delete_site_transient( 'update_plugins' );
+		self::forget();
 	}
 
 	public static function forget(): void {
