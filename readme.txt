@@ -25,10 +25,13 @@ support does not change that.
 
 * Opt-in banner with Accept all, Reject all and Customise given equal weight.
 * Preferences dialog with Preferences, Statistics and Marketing categories.
-* Holds back matching scripts and embeds until the visitor allows them.
+* Holds back matching scripts, embeds and image tracking pixels until the
+  visitor allows them.
+* Cookie list for visitors, in the dialog and as a table for a privacy policy.
 * Google Consent Mode v2 (basic by default, advanced optional).
 * Passes choices to the WP Consent API when that plugin is installed.
-* Consent log with random ID, choices, policy version and time. No IP stored.
+* Consent log with random ID, choices, policy version, page path and time.
+  No IP stored.
 * "Raise policy version" button to ask every visitor again.
 * Works with page caching: the HTML is the same for every visitor.
 
@@ -39,12 +42,13 @@ support does not change that.
    colours and wording. Unticking a category only hides it from visitors:
    anything matching its patterns stays blocked for everyone. To let a
    script run without consent, remove its pattern instead.
-3. Open the site in a private window. Before choosing, check the browser's
+3. Fill in the cookie list (see below).
+4. Open the site in a private window. Before choosing, check the browser's
    cookie list and network tab: no analytics or marketing requests should
    appear. Accept, and check that they now do.
-4. If something still loads before consent, add part of its script address
+5. If something still loads before consent, add part of its script address
    to the matching pattern list.
-5. Clear any page cache or CDN after changing settings.
+6. Clear any page cache or CDN after changing settings.
 
 == Cookie list ==
 
@@ -64,8 +68,9 @@ the consent log are not included; they belong to each site.
 
 New versions appear on the Plugins and Updates screens and install with one
 click. WordPress asks GitHub for the latest release about twice a day; the
-request does not include the site's address. The page cache is cleared on the
-first admin visit after an update.
+request does not include the site's address. The answer is kept for up to six
+hours, so a new version may not show at once, even after "Check again". The
+page cache is cleared on the first admin visit after an update.
 
 To publish a version: raise the version number, commit, and wait for the tests
 to pass. Then tag it (for example v1.3.0) and attach clear-consent.zip to a
@@ -117,14 +122,15 @@ Any link to `#cookie-settings` also opens the dialog.
 
 When a choice is applied: (1) Google Consent Mode and the WP Consent API get
 the new state, (2) the dataLayer event `clrc_consent_update` is pushed,
-(3) allowed scripts and embeds are released in page order, (4) the DOM event
+(3) allowed embeds, pixels and scripts are released, scripts in page order,
+(4) the DOM event
 `clrc:consent` fires.
 
 == The consent log ==
 
 Records are what the visitor's browser reported: consent ID, choices, the
-policy version shown and the time. The endpoint is open to anonymous
-visitors, so a record shows a choice was submitted, not who submitted it.
+policy version shown, the page path and the time. The endpoint is open to
+anonymous visitors, so a record shows a choice was submitted, not who submitted it.
 Administrators can delete every record for one consent ID from the log
 screen, for example to honour an erasure request; this cannot be undone.
 No IP address is written to the log. For flood protection a salted hash of

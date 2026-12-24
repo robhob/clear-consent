@@ -24,9 +24,10 @@ Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind. No 
 1. Download `clear-consent.zip` from the [latest release](https://github.com/robhob/clear-consent/releases/latest).
 2. In WordPress, go to Plugins > Add New > Upload Plugin and choose the zip.
 3. Go to Settings > Clear Consent, untick any categories the site does not use, and set the colours and wording.
-4. In a private window, check that no analytics or marketing requests are made before you choose. Add anything that slips through to the matching pattern list.
+4. Under Cookie list, add the cookies the site uses. There are buttons for Google Analytics and Meta Pixel.
+5. In a private window, check that no analytics or marketing requests are made before you choose. Add anything that slips through to the matching pattern list.
 
-Needs WordPress 6.3 and PHP 7.4 or later. New versions then appear on the Plugins screen like any other update.
+Needs WordPress 6.3 and PHP 7.4 or later. New versions then appear on the Plugins screen like any other update. A new release can take a few hours to show.
 
 Use the zip from the release, not GitHub's "Download ZIP" button: its folder name is different and updates would not work properly.
 
@@ -47,7 +48,7 @@ Run the tests with PHP; nothing else is needed:
 php tests/run.php
 ```
 
-GitHub runs them on every push, from PHP 7.4 to the newest version. They cover script and embed blocking, settings, the consent log and the update check. They do not run a real WordPress site or test the banner in a browser.
+GitHub runs them on every push, from PHP 7.4 to the newest version. They cover script, embed and pixel blocking, settings, the cookie list, the consent log and the update check. They do not run a real WordPress site or test the banner in a browser.
 
 ## Licence
 
