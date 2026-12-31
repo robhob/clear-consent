@@ -30,6 +30,26 @@ check( 'cleaning twice gives the same result', CLRC_Settings::sanitize( $hostile
 $partial = CLRC_Settings::sanitize( array( 'policy_version' => 5 ) );
 check( 'a partial save keeps everything else', 5 === $partial['policy_version'] && 1 === $partial['enabled'] && 'Site "A"' === $partial['text_title'] );
 
+// The privacy policy address.
+foreach ( array(
+	'https://a.test/privacy/' => 'https://a.test/privacy/',
+	'/privacy/'               => '/privacy/',
+	' privacy/ '              => '/privacy/',
+	'privacy'                 => '/privacy',
+	'legal/privacy.v2/'       => '/legal/privacy.v2/',
+	'privacy.html'            => '/privacy.html',
+	'?page_id=3'              => '/?page_id=3',
+	'www.a.test/privacy/'     => 'http://www.a.test/privacy/',
+	'javascript:alert(1)'     => '',
+	'JavaScript:alert(1)//.php' => '',
+	'data:text/html,x.php'    => '',
+	''                        => '',
+) as $typed => $saved ) {
+	$clean = CLRC_Settings::sanitize( array( 'policy_url' => $typed ) );
+	check( "policy address \"$typed\"", $saved === $clean['policy_url'], $clean['policy_url'] );
+	check( "policy address \"$typed\" saved again", CLRC_Settings::sanitize( $clean )['policy_url'] === $saved );
+}
+
 // The cookie list.
 $clean = CLRC_Settings::sanitize( array( 'cookie_list' => "_ga|Statistics|Google|Counts <b>visits</b>|2 years\r\n\r\n | marketing | no name\n_x | typo" ) );
 check( 'cookie list is tidied', "_ga | statistics | Google | Counts visits | 2 years\n_x | marketing |  |  | " === $clean['cookie_list'], $clean['cookie_list'] );

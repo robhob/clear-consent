@@ -452,8 +452,8 @@ class CLRC_Admin {
 		self::hint( __( 'Turning a category off hides it from visitors. Anything matching its patterns stays blocked for everyone, because nobody can consent to it.', 'clear-consent' ) );
 		self::field_close();
 
-		self::field_open( __( 'Privacy policy URL', 'clear-consent' ), __( 'The page linked from the banner and the preferences dialog. Leave empty to use the page chosen under Settings → Privacy.', 'clear-consent' ), 'policy_url' );
-		self::text( 'policy_url', 'url', 'regular-text', array( 'placeholder' => (string) get_privacy_policy_url() ) );
+		self::field_open( __( 'Privacy policy URL', 'clear-consent' ), __( 'The page linked from the banner and the preferences dialog. Use a full address or a path on this site, such as /privacy/. Leave empty to use the page chosen under Settings → Privacy.', 'clear-consent' ), 'policy_url' );
+		self::text( 'policy_url', 'text', 'regular-text', array( 'inputmode' => 'url', 'placeholder' => (string) get_privacy_policy_url() ) );
 		self::field_close();
 
 		self::field_open( __( 'Consent lifetime', 'clear-consent' ), __( 'How many days a choice is remembered before the banner asks again. 180 days (six months) is a common regulator recommendation. The maximum is 395.', 'clear-consent' ), 'cookie_days' );

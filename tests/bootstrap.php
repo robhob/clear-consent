@@ -42,7 +42,13 @@ function current_user_can( $capability ) { return in_array( $capability, $GLOBAL
 function sanitize_textarea_field( $text ) { return trim( strip_tags( $text ) ); }
 function sanitize_text_field( $text ) { return trim( preg_replace( array( '/%[a-f0-9]{2}/i', '/[\r\n\t ]+/' ), array( '', ' ' ), strip_tags( $text ) ) ); }
 function sanitize_hex_color( $color ) { return preg_match( '/^#([a-f0-9]{3}){1,2}$/iD', $color ) ? $color : null; }
-function esc_url_raw( $url ) { return preg_match( '#^(https?://|/)#i', $url ) ? $url : ''; }
+function esc_url_raw( $url ) {
+	// Like WordPress: something without a scheme is taken for a domain name.
+	if ( '' !== $url && false === strpos( $url, ':' ) && ! in_array( $url[0], array( '/', '#', '?' ), true ) ) {
+		$url = 'http://' . $url;
+	}
+	return preg_match( '%^(https?://|[/#?])%i', $url ) ? $url : '';
+}
 
 class WP_Error {
 	public $code;

@@ -162,6 +162,10 @@
 	cursor: default;
 }
 
+.clrc-field-control input.regular-text {
+	max-width: 100%;
+}
+
 .clrc-field-control > :first-child {
 	margin-top: 0;
 }

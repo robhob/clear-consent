@@ -269,6 +269,20 @@ class CLRC_Settings {
 		return implode( "\n", $lines );
 	}
 
+	/**
+	 * A full address, or a path on this site such as /privacy/. WordPress reads
+	 * "privacy/" as a domain name, so a missing first slash is added.
+	 */
+	private static function clean_page_url( string $url ): string {
+		$url   = trim( $url );
+		$first = (string) strtok( $url, '/?#' );
+		$page  = false === strpbrk( $first, '.:' ) || preg_match( '/^[^:]+\.(html?|php)$/iD', $first );
+		if ( '' !== $url && $page && ! in_array( $url[0], array( '/', '#' ), true ) ) {
+			$url = '/' . $url;
+		}
+		return esc_url_raw( $url );
+	}
+
 	public static function policy_url(): string {
 		$url = (string) self::get( 'policy_url' );
 		if ( '' === $url && function_exists( 'get_privacy_policy_url' ) ) {
@@ -348,7 +362,7 @@ class CLRC_Settings {
 			}
 		}
 		if ( array_key_exists( 'policy_url', $input ) ) {
-			$out['policy_url'] = is_string( $input['policy_url'] ) ? esc_url_raw( trim( $input['policy_url'] ) ) : '';
+			$out['policy_url'] = is_string( $input['policy_url'] ) ? self::clean_page_url( $input['policy_url'] ) : '';
 		}
 		if ( array_key_exists( 'cookie_days', $input ) ) {
 			$out['cookie_days'] = min( 395, max( 1, absint( $input['cookie_days'] ) ) );
