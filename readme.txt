@@ -2,7 +2,7 @@
 Requires at least: 6.3
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPL-2.0-or-later
 
 Lightweight cookie consent for WordPress, built with GDPR and POPIA in mind.
@@ -140,6 +140,9 @@ client and 240 a minute per site (filters `clrc_log_rate_limit_per_client`,
 firewall rate limit on /wp-json/clear-consent/ for busy sites.
 
 == Changelog ==
+
+= 1.4.3 =
+* The plugin has its own icon on the Updates screen.
 
 = 1.4.2 =
 * The privacy policy URL can be a path on the site, such as /privacy/.

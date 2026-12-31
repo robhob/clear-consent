@@ -17,6 +17,7 @@ define( 'HOUR_IN_SECONDS', 3600 );
 define( 'ARRAY_A', 'ARRAY_A' );
 define( 'CLRC_DIR', dirname( __DIR__ ) . '/' );
 define( 'CLRC_FILE', CLRC_DIR . 'clear-consent.php' );
+define( 'CLRC_URL', 'https://site.test/wp-content/plugins/clear-consent/' );
 define( 'CLRC_VERSION', '0.0.0' );
 
 $GLOBALS['clrc_options']    = array();
@@ -37,6 +38,8 @@ function get_option( $key, $default = false ) { return $GLOBALS['clrc_options'][
 function update_option( $key, $value ) { $GLOBALS['clrc_options'][ $key ] = $value; return true; }
 function get_transient( $key ) { return $GLOBALS['clrc_transients'][ $key ] ?? false; }
 function set_transient( $key, $value ) { $GLOBALS['clrc_transients'][ $key ] = $value; return true; }
+function plugin_basename( $file ) { return basename( dirname( $file ) ) . '/' . basename( $file ); }
+function get_site_transient( $key ) { return $GLOBALS['clrc_transients'][ $key ] ?? false; }
 function delete_site_transient( $key ) { unset( $GLOBALS['clrc_transients'][ $key ] ); return true; }
 function current_user_can( $capability ) { return in_array( $capability, $GLOBALS['clrc_can'] ?? array(), true ); }
 function sanitize_textarea_field( $text ) { return trim( strip_tags( $text ) ); }

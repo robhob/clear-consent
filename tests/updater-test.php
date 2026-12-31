@@ -48,3 +48,12 @@ $all = array( 'update_plugins', 'clrc_release', 'other' );
 check( '"Check again" clears the saved answers', array( 'other' ) === $after( array( 'force-check' => '1' ), array( 'update_plugins' ) ) );
 check( 'just opening the Updates screen keeps them', $all === $after( array(), array( 'update_plugins' ) ) );
 check( 'someone who cannot update plugins changes nothing', $all === $after( array( 'force-check' => '1' ), array() ) );
+
+// What WordPress is told about an update.
+$GLOBALS['clrc_transients'] = array( 'clrc_release' => $release );
+$update = CLRC_Updater::check( false, array(), plugin_basename( CLRC_FILE ) );
+$icon   = $update['icons']['default'] ?? '';
+check( 'the update carries the version and zip', '9.1.0' === $update['version'] && $url === $update['package'] );
+check( 'the icon comes from this site and exists', 0 === strpos( $icon, CLRC_URL ) && is_file( CLRC_DIR . substr( $icon, strlen( CLRC_URL ) ) ), $icon );
+check( 'another plugin is left alone', false === CLRC_Updater::check( false, array(), 'other/other.php' ) );
+$GLOBALS['clrc_transients'] = array();

@@ -65,6 +65,8 @@ class CLRC_Updater {
 			'version' => $release['version'],
 			'url'     => 'https://github.com/' . self::REPO,
 			'package' => $release['package'],
+			// Shown on the Updates screen, from this site's own copy.
+			'icons'   => array( 'default' => CLRC_URL . 'assets/icon.png' ),
 		);
 	}
 
